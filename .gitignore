@@ -1,0 +1,13 @@
+.env
+.env.*
+*.env
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.lock
+*.db
+*.db-*
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
