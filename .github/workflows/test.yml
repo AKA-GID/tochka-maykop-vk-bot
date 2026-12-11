@@ -1,17 +1,44 @@
 name: Test VK bot
-on: [push, pull_request]
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
 permissions:
   contents: read
+
 jobs:
+  target:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR branches
+        env:
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          case "$GITHUB_BASE_REF" in
+            dev)
+              if [[ "$GITHUB_HEAD_REF" != main && ! "$GITHUB_HEAD_REF" =~ ^(feat|fix|refactor|test|docs|chore|hotfix)/[a-z0-9][a-z0-9-]*$ ]]; then
+                echo "::error::Use type/short-name. See CONTRIBUTING.md"
+                exit 1
+              fi ;;
+            main)
+              if [[ "$SAME_REPO" != true || ( "$GITHUB_HEAD_REF" != dev && ! "$GITHUB_HEAD_REF" =~ ^hotfix/[a-z0-9][a-z0-9-]*$ ) ]]; then
+                echo "::error::Release from dev or hotfix/* in this repository"
+                exit 1
+              fi ;;
+            *) echo "::error::Target dev or main"; exit 1 ;;
+          esac
   unittest:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
       matrix:
-        python: ['3.10', '3.12']
+        python: ['3.10', '3.12', '3.14']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest -v test_vk_worker
+      - run: python scripts/check.py
