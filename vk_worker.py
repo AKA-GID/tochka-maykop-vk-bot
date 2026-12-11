@@ -7,7 +7,7 @@ import sqlite3
 import time
 
 from maykop_vk.backend import Backend
-from maykop_vk.conversation import geo_from
+from maykop_vk.incoming import geo_from
 from maykop_vk.photos import Photos
 from maykop_vk.transport import ConfigError, Temporary, Transport
 from maykop_vk.vk import API, VK, VKError

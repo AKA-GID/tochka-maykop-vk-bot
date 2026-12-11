@@ -1,87 +1,8 @@
-import json
-import math
-
+from .categories import CATEGORIES, PRESETS
+from .incoming import geo_from, incoming_action
+from .prompts import PRIVACY, render_prompt
 from .transport import InputRejected
 
-
-CATEGORIES = {
-    "roads": ("дорога", "дороги", "яма", "ямы", "тротуар"),
-    "lighting": ("освещение", "фонарь", "фонари", "свет"),
-    "trash": ("мусор", "свалка", "отходы"),
-    "trees": ("деревья", "дерево", "ветки", "ветка", "зелень"),
-}
-ALIASES = {alias: k for k, names in CATEGORIES.items() for alias in (k, *names)}
-CATEGORY_BUTTONS = {
-    "roads": "🛣️ Дороги", "lighting": "💡 Освещение",
-    "trash": "🗑️ Мусор", "trees": "🌳 Деревья",
-}
-PRESETS = {
-    "roads": ("Яма на дороге", "Разбит тротуар", "Повреждён бордюр"),
-    "lighting": ("Фонарь не горит", "Фонарь мигает", "Не освещена улица"),
-    "trash": ("Баки переполнены", "Мусор на земле", "Образовалась свалка"),
-    "trees": ("Упало дерево", "Сломалась ветка", "Засохло дерево"),
-}
-WELCOME = ("👋 Это «Точка Майкоп». Здесь можно сообщить о проблеме в городе. "
-           "Это независимый пилот, не официальный канал мэрии.\n\n"
-           "Чтобы начать, нажмите «Новая заявка» или напишите «начать».")
-CATEGORIES_TEXT = "1️⃣ К какой теме относится проблема? Выберите: дороги, освещение, мусор или деревья."
-PRIVACY = "Не отправляйте телефоны, лица, номера машин и другие личные данные."
-TEXT_ACTIONS = {
-    "начать": "start", "старт": "start", "/start": "start", "новая заявка": "start",
-    "отмена": "cancel", "/cancel": "cancel", "без фото": "photo_skip",
-    "удалить фото": "photo_skip", "пропустить фото": "photo_skip",
-    "отправить": "confirm", "отправить на проверку": "confirm", "/send": "confirm",
-    "написать самому": "edit", "изменить место": "geo_edit", "помощь": "help", "/help": "help",
-}
-
-
-def button(label, action, revision="", color="default"):
-    payload = json.dumps({"tm": action, "rev": revision}, separators=(",", ":"))
-    return {"action": {"type": "text", "label": label, "payload": payload},
-            "color": color}
-
-
-def keyboard(*rows):
-    return {"one_time": False, "inline": False, "buttons": list(rows)}
-
-
-def incoming_action(msg, text):
-    # VK returns a JSON string under message.payload for ordinary text buttons.
-    if "payload" in msg and msg["payload"] not in (None, ""):
-        raw = msg["payload"]
-        try:
-            payload = json.loads(raw) if isinstance(raw, str) and len(raw) <= 255 else None
-        except ValueError:
-            payload = None
-        if isinstance(payload, dict) and isinstance(payload.get("tm"), str):
-            return payload["tm"], payload.get("rev"), True
-        # Older VK community "Начать" buttons may send VK's standard start marker.
-        if payload == {"command": "start"}:
-            return "start", "", True
-        return "", None, True
-    cmd = text.casefold().strip(" !.")
-    if cmd in ALIASES:
-        return "cat:" + ALIASES[cmd], None, False
-    return TEXT_ACTIONS.get(cmd), None, False
-
-def geo_from(message):
-    geo = message.get("geo")
-    if not isinstance(geo, dict):
-        return None
-    point = geo.get("coordinates")
-    if isinstance(point, str):
-        point = point.split()
-    elif isinstance(point, dict):
-        point = (point.get("latitude"), point.get("longitude"))
-    if not isinstance(point, (list, tuple)) or len(point) != 2 or any(type(v) is bool for v in point):
-        return None
-    try:
-        a, b = map(float, point)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    if math.isfinite(a) and math.isfinite(b) and abs(a) <= 90 and abs(b) <= 180:
-        return a, b
-    return None
 
 class Conversation:
     def __init__(self, backend, photos):
@@ -195,44 +116,4 @@ class Conversation:
         return "review"
 
     def prompt(self, draft):
-        stage = self.stage(draft)
-        rev = draft.get("rev", "")
-        cancel = [button("Отмена", "cancel", rev)]
-        cancel_hint = "\n\nЧтобы удалить черновик, напишите «отмена»."
-        if stage == "welcome":
-            return WELCOME, keyboard([button("➕ Новая заявка", "start", color="primary")])
-        if stage == "category":
-            keys = [button(label, "cat:" + cat, rev, "primary") for cat, label in CATEGORY_BUTTONS.items()]
-            return CATEGORIES_TEXT + cancel_hint, keyboard(keys[:2], keys[2:], cancel)
-        if stage == "description":
-            if draft.get("custom"):
-                return "2️⃣ Напишите в одном сообщении, что случилось. " + PRIVACY + cancel_hint, keyboard(cancel)
-            choices = PRESETS[draft["category"]]
-            keys = [[button(label, "desc:" + str(i), rev, "primary")] for i, label in enumerate(choices)]
-            return ("2️⃣ Что именно случилось? Выберите готовый вариант или напишите своими словами. "
-                    + PRIVACY + cancel_hint,
-                    keyboard(*keys, [button("✍️ Написать самому", "edit", rev)], cancel))
-        if stage == "location":
-            payload = json.dumps({"tm": "geo", "rev": rev}, separators=(",", ":"))
-            locate = [{"action": {"type": "location", "payload": payload}}]
-            return ("3️⃣ Отметьте на карте место проблемы, а не то, где вы сейчас. Нажмите кнопку с меткой внизу чата. "
-                    "Если кнопки нет: скрепка 📎 → «Место». Не отмечайте частное жильё." + cancel_hint,
-                    keyboard(locate, cancel))
-        if stage == "photo":
-            if self.photos.enabled:
-                prompt = ("4️⃣ Фото не обязательно. Чтобы добавить снимок: скрепка 📎 → «Фото». "
-                          "Если снимка нет, нажмите «Без фото» или напишите «без фото». " + PRIVACY)
-            else:
-                prompt = "4️⃣ Фото в этом чате сейчас отключены. Нажмите «Без фото» или напишите «без фото»."
-            return prompt + cancel_hint, keyboard([button("➡️ Без фото", "photo_skip", rev, "primary")], cancel)
-        cat = CATEGORY_BUTTONS[draft["category"]]
-        photo = "приложено" if draft.get("photo") else "не приложено"
-        prompt = (
-            f"📋 Проверьте заявку\n\n{cat}\nОписание: {draft['description']}\n"
-            f"📍 Место: по вашей отметке на карте\nФото: {photo}\n\n"
-            "Заявку получит модератор пилота. Если всё верно, нажмите «Отправить на проверку» "
-            "или напишите «отправить». Для другой отметки нажмите «Изменить место» или напишите «изменить место»."
-        )
-        return prompt + cancel_hint, keyboard(
-            [button("✅ Отправить на проверку", "confirm", rev, "positive")],
-            [button("📍 Изменить место", "geo_edit", rev)], cancel)
+        return render_prompt(self.stage(draft), draft, self.photos.enabled)
