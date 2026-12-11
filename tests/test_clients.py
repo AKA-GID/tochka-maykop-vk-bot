@@ -33,6 +33,7 @@ class Clients(unittest.TestCase):
         transport.bytes.assert_not_called()
         url = PHOTO["photo"]["sizes"][0]["url"]
         transport.bytes.side_effect = HTTPError(url, 302, "redirect", {}, None)
+        self.addCleanup(transport.bytes.side_effect.close)
         self.assertIsNone(photos.get(PHOTO["photo"]))
         transport.bytes.assert_called_once()
 
@@ -73,7 +74,7 @@ class Clients(unittest.TestCase):
         transport = Mock()
         transport.json.return_value = {"id": 11, "status": "pending"}
         b = Backend(transport, "http://127.0.0.1:8765", "http://127.0.0.1:8765")
-        self.assertEqual(b.report("f" * 64, {"category": "trash"}), 11)
+        self.assertEqual(b.report("f" * 64, {"category": "trash"}), (11, "pending"))
         headers = transport.json.call_args.kwargs["headers"]
         self.assertEqual(headers["Host"], "127.0.0.1:8765")
         self.assertEqual(headers["Origin"], "http://127.0.0.1:8765")

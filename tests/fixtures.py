@@ -25,7 +25,7 @@ class WorkerCase(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.vk = Mock(spec=VK)
         self.backend = Mock(spec=Backend)
-        self.backend.report.return_value = 31
+        self.backend.report.return_value = (31, "pending")
         self.transport = Mock()
         self.transport.bytes.return_value = JPEG, "image/jpeg"
         self.worker = Worker(self.db, self.vk, self.backend, Photos(self.transport, True))

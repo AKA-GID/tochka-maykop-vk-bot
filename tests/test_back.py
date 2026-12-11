@@ -11,8 +11,6 @@ class BackNavigation(WorkerCase):
         state = json.loads(row[0])
         return {key: state[key] for key in ("category", "description", "lat", "lon", "photo")}
 
-    # Команда пока перезаписывает описание. Удалить декоратор после исправления.
-    @unittest.expectedFailure
     def test_back_preserves_report_fields(self):
         self.worker.event(9, incoming(1, "яма"))
         self.worker.event(9, incoming(2, "Яма у школы", geo=point(), attachments=[PHOTO]))

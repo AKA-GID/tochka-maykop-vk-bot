@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 
 from vk_worker import Photos, Temporary, Worker, geo_from, tick
@@ -25,7 +26,7 @@ class Conversation(WorkerCase):
     def test_persistence_and_retry_use_same_key(self):
         self.worker.event(9, incoming(1, "яма"))
         self.worker.event(9, incoming(2, "Яма у остановки", geo=point()))
-        with sqlite3.connect(self.temp.name + "/worker.sqlite") as db:
+        with closing(sqlite3.connect(self.temp.name + "/worker.sqlite")) as db:
             restarted = Worker(db, self.vk, self.backend, Photos(self.transport, False))
             self.vk.send.side_effect = [Temporary(), None]
             with self.assertRaises(Temporary):

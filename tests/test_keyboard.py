@@ -91,3 +91,70 @@ class Keyboard(WorkerCase):
         self.assertIn("Мусор на газоне", self.vk.send.call_args.args[2])
         self.worker.event(9, incoming(5, "отправить"))
         self.backend.report.assert_called_once()
+
+    def test_back_through_all_steps_then_resume(self):
+        self.worker.event(9, incoming(1, "яма"))
+        self.worker.event(9, incoming(2, "У школы", geo=point(), attachments=[PHOTO]))
+        old = self.buttons()["confirm"]
+        for event, expected in enumerate(("photo_skip", "geo", "desc:0", "cat:roads"), 3):
+            self.press(event, self.buttons()["back"])
+            self.assertIn(expected, self.buttons())
+            self.assertNotIn("confirm", self.buttons())
+        self.press(7, old)
+        self.worker.event(9, incoming(8, "отправить"))
+        self.backend.report.assert_not_called()
+        self.press(9, self.buttons()["resume"])
+        self.press(10, self.buttons()["confirm"])
+        data = self.backend.report.call_args.args[1]
+        self.assertEqual(data["description"], "У школы")
+        self.assertIn("photo", data)
+        self.assertNotIn("editing", data)
+
+    def test_back_without_photos_changes_only_location(self):
+        self.worker.photos.enabled = False
+        for e in (incoming(1, "яма"), incoming(2, "У школы", geo=point()), incoming(3, " НАЗАД! ")):
+            self.worker.event(9, e)
+        self.press(4, self.buttons()["geo"], geo={"coordinates": "44.6 40.12"})
+        self.press(5, self.buttons()["confirm"])
+        self.assertEqual(self.backend.report.call_args.args[1],
+                         dict(category="roads", description="У школы", lat=44.6, lon=40.12))
+
+    def test_back_from_manual_input_restores_presets(self):
+        self.worker.event(9, incoming(1, "яма"))
+        self.press(2, self.buttons()["edit"])
+        self.press(3, self.buttons()["back"])
+        self.assertIn("desc:0", self.buttons())
+        self.assertNotIn("cat:roads", self.buttons())
+
+    def test_back_then_edit_description(self):
+        self.worker.event(9, incoming(1, "яма"))
+        self.worker.event(9, incoming(2, "У школы"))
+        self.worker.event(9, incoming(3, "/back"))
+        self.press(4, self.buttons()["edit"])
+        self.worker.event(9, incoming(5, "Рядом с парком"))
+        self.assertIn("geo", self.buttons())
+        self.worker.event(9, incoming(6, geo=point(), attachments=[PHOTO]))
+        self.assertIn("Рядом с парком", self.vk.send.call_args.args[2])
+
+    def test_duplicate_back_does_not_skip_steps(self):
+        self.worker.event(9, incoming(1, "яма"))
+        self.worker.event(9, incoming(2, "У школы", geo=point()))
+        event = incoming(3, "назад")
+        self.assertTrue(self.worker.event(9, event))
+        self.assertFalse(self.worker.event(9, event))
+        self.assertIn("geo", self.buttons())
+        self.worker.event(9, incoming(4, "продолжить"))
+        self.assertIn("photo_skip", self.buttons())
+
+    def test_resume_after_invalid_location_keeps_original_point(self):
+        self.worker.photos.enabled = False
+        self.worker.event(9, incoming(1, "яма"))
+        self.worker.event(9, incoming(2, "У школы", geo=point()))
+        self.press(3, self.buttons()["geo_edit"])
+        self.press(4, self.buttons()["geo"], geo={"coordinates": "91 20"})
+        self.assertIn("Место не получено", self.vk.send.call_args.args[2])
+        self.assertNotIn("confirm", self.buttons())
+        self.press(5, self.buttons()["resume"])
+        self.press(6, self.buttons()["confirm"])
+        data = self.backend.report.call_args.args[1]
+        self.assertEqual((data["lat"], data["lon"]), (44.6084, 40.1))

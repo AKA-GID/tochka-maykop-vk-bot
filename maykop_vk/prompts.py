@@ -20,10 +20,26 @@ def keyboard(*rows):
     return {"one_time": False, "inline": False, "buttons": list(rows)}
 
 
+def report_notice(report_id, status):
+    outcome = {
+        "pending": "передана на проверку модератору",
+        "approved": "одобрена модератором",
+        "rejected": "отклонена",
+        "unpublished": "снята с публикации",
+    }[status]
+    return f"Заявка №{report_id} {outcome}. Это не обращение в мэрию."
+
+
 def render_prompt(stage, draft, photos_enabled):
     rev = draft.get("rev", "")
     cancel = [button("Отмена", "cancel", rev)]
     cancel_hint = "\n\nЧтобы удалить черновик, напишите «отмена»."
+    if stage not in ("welcome", "category"):
+        cancel.insert(0, button("Назад", "back", rev))
+        cancel_hint += ' Для возврата напишите «назад».'
+    if draft.get("editing"):
+        cancel.insert(0, button("Продолжить", "resume", rev, "primary"))
+        cancel_hint += ' Чтобы сохранить введённые данные и выйти из редактирования, напишите «продолжить».'
     if stage == "welcome":
         return WELCOME, keyboard([button("➕ Новая заявка", "start", color="primary")])
     if stage == "category":

@@ -5,6 +5,7 @@ from .categories import ALIASES
 
 
 TEXT_ACTIONS = {
+    "назад": "back", "/back": "back", "продолжить": "resume",
     "начать": "start", "старт": "start", "/start": "start", "новая заявка": "start",
     "отмена": "cancel", "/cancel": "cancel", "без фото": "photo_skip",
     "удалить фото": "photo_skip", "пропустить фото": "photo_skip",

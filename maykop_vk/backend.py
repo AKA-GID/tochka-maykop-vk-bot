@@ -38,8 +38,8 @@ class Backend:
             if exc.code in (400, 413, 422) or (exc.code == 403 and "photo" in data):
                 raise InputRejected() from None
             raise Temporary() from None
-        if not positive(result.get("id")) or result.get("status") not in (
+        if not isinstance(result, dict) or not positive(result.get("id")) or result.get("status") not in (
             "pending", "approved", "rejected", "unpublished"
         ):
             raise Temporary()
-        return result["id"]
+        return result["id"], result["status"]
