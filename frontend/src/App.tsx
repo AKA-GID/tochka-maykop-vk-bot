@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { control, map, tileLayer, type Map, type TileLayer } from 'leaflet'
+import { control, tileLayer, type Map, type TileLayer } from 'leaflet'
+import { CITY_BOUNDS, CITY_ZOOM, MAYKOP, clipBoundaryTile, createCityMap } from './cityMap'
 import 'leaflet/dist/leaflet.css'
 import './App.css'
-
-const MAYKOP: [number, number] = [44.609, 40.1]
-const CITY_ZOOM = 13
 
 export default function App() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -15,11 +13,14 @@ export default function App() {
   useEffect(() => {
     if (!containerRef.current) return
 
-    const cityMap = map(containerRef.current, { zoomControl: false }).setView(MAYKOP, CITY_ZOOM)
+    const cityMap = createCityMap(containerRef.current)
     const tiles = tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      bounds: CITY_BOUNDS,
+      noWrap: true,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     })
+    tiles.on('tileloadstart', clipBoundaryTile)
     tiles.on('loading', () => setTileError(false))
     tiles.on('tileerror', () => setTileError(true))
     tiles.addTo(cityMap)
