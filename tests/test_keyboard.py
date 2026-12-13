@@ -3,6 +3,12 @@ import json
 from .fixtures import PHOTO, WorkerCase, incoming, point
 
 class Keyboard(WorkerCase):
+    def test_text_command_ignores_question_and_exclamation_marks(self):
+        self.worker.event(9, incoming(1, "НАЧАТЬ?!"))
+        self.assertIn("cat:roads", self.buttons())
+        self.worker.event(9, incoming(2, "отмена?!"))
+        self.assertIn("start", self.buttons())
+
     def buttons(self):
         keyboard = self.vk.send.call_args.args[3]
         return {json.loads(b["action"]["payload"])["tm"]: b["action"]
