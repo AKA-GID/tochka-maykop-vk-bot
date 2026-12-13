@@ -31,7 +31,7 @@ def incoming_action(msg, text):
     cmd = text.casefold().strip(" !.")
     if cmd in ALIASES:
         return "cat:" + ALIASES[cmd], None, False
-    return TEXT_ACTIONS.get(cmd), None, False
+    return TEXT_ACTIONS.get(text.casefold().strip(" !.?")), None, False
 
 
 def geo_from(message):
