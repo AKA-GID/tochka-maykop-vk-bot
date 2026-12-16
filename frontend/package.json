@@ -10,7 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
     "leaflet": "^1.9.4",
+    "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

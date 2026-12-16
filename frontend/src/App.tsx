@@ -1,9 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronRight, Crosshair, Droplets, Grid2X2, LampDesk, List, MapPin, Milestone, Route, Search, X } from 'lucide-react'
+import '@fontsource-variable/manrope'
 import { control, divIcon, featureGroup, marker, tileLayer, type Map, type TileLayer } from 'leaflet'
 import { demo, loadReports, type Report } from './reports'
 import { CITY_BOUNDS, CITY_ZOOM, MAYKOP, clipBoundaryTile, createCityMap } from './cityMap'
 import 'leaflet/dist/leaflet.css'
 import './App.css'
+
+function categoryStyle(category?: string) {
+  switch (category) {
+    case 'Тротуары': return { Icon: Grid2X2, color: 'coral' }
+    case 'Освещение': return { Icon: LampDesk, color: 'amber' }
+    case 'Водоотведение': return { Icon: Droplets, color: 'blue' }
+    case 'Дорожные знаки': return { Icon: Milestone, color: 'violet' }
+    case 'Разметка': return { Icon: Route, color: 'green' }
+    default: return { Icon: MapPin, color: 'green' }
+  }
+}
+
+function ReportIcon({ report }: { report: Report }) {
+  const { Icon, color } = categoryStyle(report.category)
+  return <span className={'symbol ' + color}><Icon size={21} /></span>
+}
 
 export default function App() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -12,7 +30,13 @@ export default function App() {
   const [tileError, setTileError] = useState(false)
   const [reports, setReports] = useState<Report[]>([])
   const [message, setMessage] = useState('Загрузка заявок…')
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => window.innerWidth >= 760)
+  const [query, setQuery] = useState('')
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return reports.filter(report => [report.place, report.description, report.category, '№' + report.id]
+      .some(value => value?.toLowerCase().includes(term)))
+  }, [reports, query])
   const [selected, setSelected] = useState<Report | null>(null)
   const drawer = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -25,6 +49,7 @@ export default function App() {
   }
 
   function closePanel() {
+    setQuery('')
     setOpen(false)
     setSelected(null)
     toggle.current?.focus()
@@ -75,17 +100,19 @@ export default function App() {
 
   useEffect(() => {
     const cityMap = mapRef.current
-    if (!cityMap || !reports.length) return
+    if (!cityMap) return
+    cityMap.invalidateSize({ animate: false })
+    if (!visible.length && !resetToCity.current) return
     const points = featureGroup().addTo(cityMap)
-    for (const report of reports) {
+    for (const report of visible) {
       const active = selected === report
       const label = 'Заявка №' + report.id + ', ' + report.place
       const point = marker([report.lat, report.lon], {
         icon: divIcon({
-          className: active ? 'report-pin active' : 'report-pin',
+          className: 'report-pin ' + categoryStyle(report.category).color + (active ? ' active' : ''),
           html: String(report.id),
-          iconSize: [40, 36],
-          iconAnchor: [20, 36],
+          iconSize: [44, 34],
+          iconAnchor: [22, 40],
         }),
         title: label,
         zIndexOffset: active ? 1000 : 0,
@@ -96,13 +123,11 @@ export default function App() {
 
     function showReports() {
       if (!cityMap) return
-      const panelWidth = open ? drawer.current?.offsetWidth ?? 0 : 0
-      const narrow = cityMap.getSize().x < 700
-      const right = narrow ? 20 : panelWidth + 32
-      const bottom = open && narrow ? (drawer.current?.offsetHeight ?? 0) + 32 : 32
+      const narrow = window.innerWidth < 760
+      const bottom = open && narrow ? (drawer.current?.offsetHeight ?? 0) + 32 : 48
       const bounds = selected ? [[selected.lat, selected.lon] as [number, number]] : points.getBounds()
       cityMap.fitBounds(bounds, {
-        paddingTopLeft: [24, 56], paddingBottomRight: [right, bottom],
+        paddingTopLeft: [44, 68], paddingBottomRight: [36, bottom],
         maxZoom: selected ? 16 : CITY_ZOOM, animate: false,
       })
     }
@@ -117,15 +142,16 @@ export default function App() {
       cityMap.off('resize', showReports)
       points.remove()
     }
-  }, [reports, selected, open])
+  }, [visible, selected, open])
 
   return (
     <main className="city" onKeyDown={event => {
       if (open && event.key === 'Escape') closePanel()
     }}>
       <header className="city-header">
-        <h1><span className="city-pin" aria-hidden="true" />Точка Майкоп</h1>
-        <button type="button" onClick={() => {
+        <h1><span className="brand"><MapPin size={26} strokeWidth={2.5} /></span>Точка Майкоп</h1>
+        {demo && <span className="demo-label">Демо</span>}
+        <button className="center" type="button" aria-label="К центру города" onClick={() => {
           if (open && reports.length) {
             resetToCity.current = true
             closePanel()
@@ -133,30 +159,39 @@ export default function App() {
             mapRef.current?.setView(MAYKOP, CITY_ZOOM)
           }
         }}>
-          К центру города
+          <Crosshair size={18} /><span>К центру города</span>
         </button>
       </header>
-      <section className="map-panel" aria-label="Интерактивная карта Майкопа">
+      <section className={'map-panel' + (open ? ' expanded' : '')} aria-label="Интерактивная карта Майкопа">
         <div ref={containerRef} className="city-map" aria-label="Карта Майкопа" />
-        {demo && !open && <span className="demo-label">Демо · Примеры заявок</span>}
         <aside ref={drawer} className={'reports' + (open ? ' open' : '')} aria-label="Заявки">
           <button type="button" className="drawer-toggle" ref={toggle}
             aria-expanded={open} aria-controls="report-list"
             aria-label={open ? 'Закрыть заявки' : 'Открыть заявки'}
             onClick={() => open ? closePanel() : setOpen(true)}>
-            <span aria-hidden="true">{open ? '›' : '‹'}</span>
-            {!open && <>Заявки · {reports.length}</>}
+            {open ? <X size={20} /> : <><List size={19} />Заявки <b>{reports.length}</b></>}
           </button>
           <div id="report-list" inert={!open}>
-            <h2>Заявки <span>{reports.length}{demo && ' · Демо'}</span></h2>
+            {!selected && <>
+              <h2>Заявки <b>{visible.length}</b></h2>
+              <label className="search">
+                <Search size={18} />
+                <input type="search" aria-label="Поиск заявок" placeholder="Поиск по заявкам" value={query}
+                  onChange={event => setQuery(event.target.value)} />
+              </label>
+            </>}
             {message && <p role="status">{message}</p>}
+            {!message && !visible.length && <p role="status">По этому запросу заявок нет.</p>}
             {selected ? (
               <article aria-live="polite">
                 <button className="back" type="button" onClick={() => {
                   setSelected(null)
                   toggle.current?.focus({ preventScroll: true })
-                }}>← Все заявки</button>
-                <h3>Заявка №{selected.id}</h3>
+                }}><ArrowLeft size={17} />К списку</button>
+                <div className="detail-title">
+                  <ReportIcon report={selected} />
+                  <div><small>{selected.category}</small><h3>Заявка №{selected.id}</h3></div>
+                </div>
                 <dl>
                   <dt>Место</dt><dd>{selected.place}</dd>
                   <dt>Описание</dt><dd>{selected.description}</dd>
@@ -164,12 +199,15 @@ export default function App() {
               </article>
             ) : (
               <ul>
-                {reports.map(report => (
+                {visible.map(report => (
                   <li key={report.id}>
                     <button type="button" onClick={() => choose(report)}>
-                      <strong>№{report.id}</strong>
-                      <span>{report.place}</span>
-                      <span aria-hidden="true">›</span>
+                      <ReportIcon report={report} />
+                      <span className="summary">
+                        <strong>{report.category || 'Заявка'} <small>№{report.id}</small></strong>
+                        <span>{report.place}</span>
+                      </span>
+                      <ChevronRight size={17} />
                     </button>
                   </li>
                 ))}
