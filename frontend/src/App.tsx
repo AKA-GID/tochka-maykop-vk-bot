@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Crosshair, Droplets, Grid2X2, LampDesk, List, MapPin, Milestone, Route, Search, X } from 'lucide-react'
 import '@fontsource-variable/manrope'
+import Panorama from './Panorama'
 import { control, divIcon, featureGroup, marker, tileLayer, type Map, type TileLayer } from 'leaflet'
 import { demo, loadReports, type Report } from './reports'
 import { CITY_BOUNDS, CITY_ZOOM, MAYKOP, clipBoundaryTile, createCityMap } from './cityMap'
@@ -34,13 +35,18 @@ export default function App() {
   const [query, setQuery] = useState('')
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase()
-    return reports.filter(report => [report.place, report.description, report.category, '№' + report.id]
+    return reports.filter(report => [report.title, report.place, report.description, report.category, '№' + report.id]
       .some(value => value?.toLowerCase().includes(term)))
   }, [reports, query])
   const [selected, setSelected] = useState<Report | null>(null)
   const drawer = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const resetToCity = useRef(false)
+
+  function highlightMarker(id: number, highlighted: boolean) {
+    const pin = containerRef.current?.querySelector(`[data-report="${id}"]`)
+    pin?.classList.toggle('highlight', highlighted)
+  }
 
   function choose(report: Report) {
     setOpen(true)
@@ -117,7 +123,9 @@ export default function App() {
         title: label,
         zIndexOffset: active ? 1000 : 0,
       }).addTo(points)
-      point.getElement()?.setAttribute('aria-label', label)
+      const element = point.getElement()
+      element?.setAttribute('aria-label', label)
+      element?.setAttribute('data-report', String(report.id))
       point.on('click', () => choose(report))
     }
 
@@ -149,8 +157,9 @@ export default function App() {
       if (open && event.key === 'Escape') closePanel()
     }}>
       <header className="city-header">
-        <h1><span className="brand"><MapPin size={26} strokeWidth={2.5} /></span>Точка Майкоп</h1>
+        <h1><span className="brand"><MapPin size={31} strokeWidth={2.5} /></span>Точка Майкоп</h1>
         {demo && <span className="demo-label">Демо</span>}
+        <Panorama />
         <button className="center" type="button" aria-label="К центру города" onClick={() => {
           if (open && reports.length) {
             resetToCity.current = true
@@ -173,15 +182,15 @@ export default function App() {
           </button>
           <div id="report-list" inert={!open}>
             {!selected && <>
-              <h2>Заявки <b>{visible.length}</b></h2>
+              <h2>Заявки города <b>{visible.length}</b></h2>
               <label className="search">
                 <Search size={18} />
-                <input type="search" aria-label="Поиск заявок" placeholder="Поиск по заявкам" value={query}
+                <input type="search" aria-label="Поиск заявок" placeholder="Номер, место или проблема" value={query}
                   onChange={event => setQuery(event.target.value)} />
               </label>
             </>}
             {message && <p role="status">{message}</p>}
-            {!message && !visible.length && <p role="status">По этому запросу заявок нет.</p>}
+            {!message && !visible.length && <p role="status">Заявок не найдено. <button className="clear" onClick={() => setQuery('')}>Очистить поиск</button></p>}
             {selected ? (
               <article aria-live="polite">
                 <button className="back" type="button" onClick={() => {
@@ -190,7 +199,7 @@ export default function App() {
                 }}><ArrowLeft size={17} />К списку</button>
                 <div className="detail-title">
                   <ReportIcon report={selected} />
-                  <div><small>{selected.category}</small><h3>Заявка №{selected.id}</h3></div>
+                  <div><small>Заявка №{selected.id}</small><h3>{selected.title || selected.category || selected.place}</h3></div>
                 </div>
                 <dl>
                   <dt>Место</dt><dd>{selected.place}</dd>
@@ -201,11 +210,15 @@ export default function App() {
               <ul>
                 {visible.map(report => (
                   <li key={report.id}>
-                    <button type="button" onClick={() => choose(report)}>
+                    <button type="button" onClick={() => choose(report)}
+                      onMouseEnter={() => highlightMarker(report.id, true)}
+                      onMouseLeave={() => highlightMarker(report.id, false)}
+                      onFocus={() => highlightMarker(report.id, true)}
+                      onBlur={() => highlightMarker(report.id, false)}>
                       <ReportIcon report={report} />
                       <span className="summary">
-                        <strong>{report.category || 'Заявка'} <small>№{report.id}</small></strong>
-                        <span>{report.place}</span>
+                        <strong>{report.title || report.category || 'Заявка'}</strong>
+                        <span><small>№{report.id}</small> {report.place}</span>
                       </span>
                       <ChevronRight size={17} />
                     </button>
