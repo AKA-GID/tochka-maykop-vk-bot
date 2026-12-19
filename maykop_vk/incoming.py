@@ -5,6 +5,7 @@ from .categories import ALIASES
 
 
 TEXT_ACTIONS = {
+    "снег и лёд": "winter", "снег и лед": "winter", "зима": "winter",
     "модерация": "mod", "сообщить о проблеме": "start",
     "назад": "back", "/back": "back", "продолжить": "resume",
     "начать": "start", "старт": "start", "/start": "start", "новая заявка": "start",

@@ -1,7 +1,8 @@
 import re
 
 from .categories import CATEGORIES, CATEGORY_BUTTONS, PRESETS
-from .prompts import button, keyboard
+from .prompts import button, keyboard, map_button
+from .geography import in_city, place_label
 
 OUTCOMES = {"approved": "Одобрено", "rejected": "Отклонено",
             "clarification": "Нужно уточнение. Заявка скрыта"}
@@ -9,7 +10,7 @@ OUTCOMES = {"approved": "Одобрено", "rejected": "Отклонено",
 
 def moderate(reports, actor, action):
     after, notice, editing = 0, "", None
-    match = re.fullmatch(r"mod:([a-z]+[0-2]?):([1-9]\d{0,17}):([1-9]\d{0,17})", action)
+    match = re.fullmatch(r"mod:([a-z]+[0-9]?):([1-9]\d{0,17}):([1-9]\d{0,17})", action)
     if match:
         command, number, version = match.groups()
         number, version = int(number), int(version)
@@ -38,16 +39,21 @@ def moderate(reports, actor, action):
         [key("Уточнить", "clarification"), key("Следующая", "next")],
         [key("Изменить категорию", "edit"), key("Название на карте", "title")],
     ]
+    inside = in_city(item.lat, item.lon)
+    if not inside:
+        rows[0] = rows[0][1:]
     if editing == "title" and item.id == number and item.version == version:
         rows = [[key(title, "title" + str(i))] for i, title in enumerate(PRESETS[item.category])]
         rows.append([button("К очереди", "mod")])
     elif editing == "edit" and item.id == number and item.version == version:
         choices = [key(label, cat) for cat, label in CATEGORY_BUTTONS.items() if cat != item.category]
         rows = [choices[:2], choices[2:], [button("К очереди", "mod")]]
-    point = f"{item.lat:.6f},{item.lon:.6f}"
+    point = place_label(item.lat, item.lon)
+    if inside:
+        rows.append([map_button(item.lat, item.lon)])
     text = (f"{heading} · №{item.id}\n{CATEGORY_BUTTONS[item.category]}\n"
             f"На карте после одобрения: {item.title}\n"
-            f"https://yandex.ru/maps/?pt={item.lon},{item.lat}&z=18\n{point}\n"
+            f"📍 {point} · © OpenStreetMap\n"
             f"Фото: {'вложение' if item.attachment else 'нет'}\n"
             f"Текст жителя (приватно): «{item.description or '—'}»")
     return text, keyboard(*rows, menu), item.attachment

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { createPortal } from 'react-dom'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
 import { DomEvent, divIcon, marker, latLngBounds, point, type Map } from 'leaflet'
+import { inCity } from './boundary'
 import { groupPoints, type Group } from './cluster'
 import { addBasemap, createCityMap, focusPoint, mobile, reduced, resetView } from './cityMap'
 import { categories, labels, quantity, type Report } from './reports'
@@ -57,7 +58,7 @@ function Pin({ city, group, zoom, chosen, active, panel, onOpen, highlight }: Pi
   const clustered = group.items.length > 1
   const many = clustered && !chosen
   const item = chosen ?? group.items[0]
-  const title = labels[item.category] + ' · ' + item.title + ' №' + item.id
+  const title = labels[item.category] + ' · ' + item.title + ' · ' + item.place + ' №' + item.id
   const label = clustered ? (chosen ? title + '. ' : '') + quantity(group.items.length) + ' рядом' : title
   // Leaflet positions the outer node. React owns the accessible, animated button inside.
   const node = useMemo(() => document.createElement('div'), [])
@@ -113,7 +114,7 @@ export default function City({ items, panel, selected, hovered, highlight, onPic
   }, [panel])
 
   useEffect(() => {
-    const map = createCityMap(container.current!)
+    const map = createCityMap(container.current!, panelWidth)
     const controller = new AbortController()
     map.on('moveend', () => {
       setZoom(map.getZoom())
@@ -133,12 +134,26 @@ export default function City({ items, panel, selected, hovered, highlight, onPic
     return () => { city?.off('click', onClear) }
   }, [city, onClear])
 
-  const groups = useMemo(() => city ? groupPoints(items, item =>
-    city.project([item.lat, item.lon], zoom)) : [], [city, zoom, items])
+  const groups = useMemo(() => {
+    if (!city) return []
+    const result = groupPoints(items, item => city.project([item.lat, item.lon], zoom))
+    // At a bend in the perimeter a group's centroid can fall outside the city.
+    for (const group of result) {
+      if (group.items.length < 2) continue
+      const center = city.unproject(point(group.x, group.y), zoom)
+      if (!inCity(center.lat, center.lng)) {
+        const first = group.items[0]
+        const anchor = city.project([first.lat, first.lon], zoom)
+        group.x = anchor.x
+        group.y = anchor.y
+      }
+    }
+    return result
+  }, [city, zoom, items])
 
   useEffect(() => {
     if (!selected || !city) return
-    reveal(city, [selected.lat, selected.lon], panelWidth(), mobile() ? Math.min(290, city.getSize().y * .45) : 50)
+    reveal(city, [selected.lat, selected.lon], panelWidth(), mobile() ? Math.min(360, city.getSize().y * .52) : 50)
   }, [selected, city, panelWidth])
 
   function openGroup(map: Map, group: Group<Report>) {

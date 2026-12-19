@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, BadgeCheck, ChevronDown, ChevronLeft, ChevronRight,
-  ChevronUp, List, MapPin, PanelLeftClose, Plus, RefreshCw, X } from 'lucide-react'
+  ChevronUp, List, MapPin, PanelLeftClose, Plus, RefreshCw, Snowflake, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import '@fontsource-variable/manrope'
 import 'leaflet/dist/leaflet.css'
 import City from './City'
 import { mobile } from './cityMap'
-import { categories, labels, loadReports, quantity, type Category, type Report } from './reports'
-import town from './art/maykop.webp'
+import { categories, labels, loadReports, quantity, winterTitles, type Category, type Report } from './reports'
 import './App.css'
 
+type Filter = Category | 'winter' | null
+
 function Details({ item }: { item: Report }) {
-  return <a className="coords" href={`https://yandex.ru/maps/?pt=${item.lon},${item.lat}&z=18`}
-    target="_blank" rel="noreferrer" aria-label={'Открыть на Яндекс Картах, ' + item.lat + ', ' + item.lon}>
-    <MapPin size={17}/>{item.lat.toFixed(5)}, {item.lon.toFixed(5)}<ArrowUpRight size={17}/>
+  return <a className="directions" href={`https://yandex.ru/maps/?pt=${item.lon},${item.lat}&z=18`}
+    target="_blank" rel="noreferrer" aria-label={'Открыть на Яндекс Картах, ' + item.place}>
+    Открыть в Яндекс Картах<ArrowUpRight size={17}/>
   </a>
 }
 
@@ -28,6 +29,7 @@ function Summary({ item }: { item: Report }) {
     <span className="symbol"><i className="object"/></span>
     <span className="copy">
       <strong>{item.title}</strong>
+      <span className="place"><MapPin size={14}/>{item.place.replace(' / ', '\u00a0/ ')}</span>
       <span className="meta">{labels[item.category]}<span>·</span><BadgeCheck size={16}/>Проверено</span>
     </span>
   </>
@@ -46,7 +48,7 @@ export default function App() {
   const [reports, setReports] = useState<Report[]>([])
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading')
   const [attempt, retry] = useState(0)
-  const [filter, setFilter] = useState<Category | null>(null)
+  const [filter, setFilter] = useState<Filter>(null)
   const [list, setList] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [group, setGroup] = useState<Set<number>>()
@@ -55,7 +57,11 @@ export default function App() {
   const [limit, setLimit] = useState(pageSize)
   const reduced = useReducedMotion()
   const transition = { duration: reduced ? 0 : .22, ease: 'easeOut' as const }
-  const visible = useMemo(() => reports.filter(r => !filter || r.category === filter), [reports, filter])
+  const winterReports = useMemo(() => reports.filter(r => winterTitles.has(r.title)), [reports])
+  const filters: Filter[] = [null, ...categories]
+  if (winterReports.length || filter === 'winter') filters.push('winter')
+  const visible = useMemo(() => filter === 'winter' ? winterReports : reports.filter(r => !filter || r.category === filter),
+    [reports, winterReports, filter])
   const nearby = useMemo(() => group && visible.filter(r => group.has(r.id)), [visible, group])
   const items = nearby?.length ? nearby : visible
   const index = items.findIndex(item => item.id === selectedId)
@@ -150,7 +156,7 @@ export default function App() {
     setList(true)
   }
 
-  function apply(category: Category | null) {
+  function apply(category: Filter) {
     clear()
     setFilter(category)
     setCollapsed(false)
@@ -163,7 +169,7 @@ export default function App() {
   }}>
     <City panel={panel} items={visible} {...{ selected, hovered, highlight }} onPick={pick} onGroup={openGroup} onClear={clear}/>
     <nav aria-label="Категории">
-      {[null, ...categories].map(category => {
+      {filters.map(category => {
         const active = category === filter
         return <button key={category ?? 'all'} className={category ?? 'all'} aria-pressed={active}
           onClick={e => {
@@ -171,7 +177,8 @@ export default function App() {
             e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
           }}>
           {active && <motion.span className="tab" layoutId="filter" transition={transition}/>}
-          <i className="object"/><span>{category ? labels[category] : 'Все'}</span>
+          {category === 'winter' ? <Snowflake aria-hidden="true"/> : <i className="object"/>}
+          <span>{category === 'winter' ? 'Зима' : category ? labels[category] : 'Все'}</span>
         </button>
       })}
     </nav>
@@ -201,8 +208,7 @@ export default function App() {
           if (info.offset.y < -30 && !selected && !message) setList(true)
         }}/>
       <header>
-        <h1>Точка <br/>Майкоп<span>.</span></h1>
-        <img src={town} alt="" draggable="false"/>
+        <h1>Точка Майкоп<span>.</span></h1>
         {!message && <button ref={listButton} className="browse" onClick={() => setList(true)}>
           {quantity(visible.length)} на карте <ChevronUp size={17}/>
         </button>}

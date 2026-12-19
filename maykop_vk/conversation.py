@@ -1,4 +1,5 @@
-from .categories import CATEGORIES, PRESETS
+from .categories import CATEGORIES, PRESETS, WINTER_OPTIONS, preset
+from .geography import in_city
 from .incoming import geo_from, incoming_action
 from .prompts import PRIVACY, render_prompt, report_notice
 from .reports import Reports
@@ -24,7 +25,25 @@ class Conversation:
             notice = "Заявка будет видна модератору. " + PRIVACY if action == "help" else ""
             return draft or {"started": True}, notice
         if action == "back":
+            if draft.pop("winter", None):
+                return draft, ""
             return self.back(draft)
+        if action == "winter":
+            if self.stage(draft) in ("welcome", "category") and not draft.get("editing"):
+                draft["winter"] = True
+                return draft, ""
+            if not from_button:
+                action = None
+        if draft.get("winter"):
+            choice = text if not from_button else ""
+            if action and action.startswith("winter:"):
+                choice = action[7:]
+            for i, (cat, title) in enumerate(WINTER_OPTIONS, 1):
+                if choice in (str(i), title):
+                    draft.pop("winter")
+                    draft["category"] = cat
+                    draft["preset"] = draft["description"] = title
+                    return draft, ""
         if action == "resume":
             if draft.pop("editing", None):
                 draft.pop("custom", None)
@@ -54,8 +73,13 @@ class Conversation:
             if (draft.get("editing") or not self.ready(draft) or draft.get("bad_photo")
                     or self.stage(draft) != "review"):
                 return draft, "Заявка ещё не отправлена." if draft else ""
+            if not in_city(draft["lat"], draft["lon"]):
+                draft["editing"] = "location"
+                return draft, "Точка за пределами Майкопа. Выберите другое место."
             data = {field: draft[field] for field in ("category", "description", "lat", "lon", "photo") if field in draft}
             if isinstance(self.backend, Reports):
+                if draft.get("preset") in PRESETS[draft["category"]]:
+                    data["title"] = draft["preset"]
                 if draft.get("attachment"):
                     data["attachment"] = draft["attachment"]
             else:
@@ -81,12 +105,11 @@ class Conversation:
         if not from_button and draft.get("custom") and action and action.startswith("cat:"):
             action = None
         if action and action.startswith("desc:"):
-            choices = PRESETS.get(draft.get("category"), ())
-            index = action[5:]
-            if self.stage(draft) != "description" or index not in ("0", "1", "2") or not choices:
+            choice = preset(draft.get("category"), action[5:])
+            if self.stage(draft) != "description" or not choice:
                 return draft, ""
             draft.pop("editing", None)
-            draft["description"] = choices[int(index)]
+            draft["preset"] = draft["description"] = choice
             draft.pop("custom", None)
             return draft, ""
         if action and action.startswith("cat:"):
@@ -96,6 +119,7 @@ class Conversation:
             if draft.get("category") != cat:
                 draft.pop("custom", None)
             draft.pop("editing", None)
+            draft.pop("winter", None)
             draft["category"] = cat
         elif from_button and action != "geo":
             return draft, ""
@@ -105,7 +129,11 @@ class Conversation:
             point = geo_from({"geo": {"coordinates": text.split(",")}})
             if point:
                 text = ""
-        if point:
+        if point and not in_city(*point):
+            notices.append("Точка за пределами Майкопа. Пришлите точку в черте города.")
+            if draft.get("category"):
+                draft["editing"] = "location"
+        elif point:
             if draft.get("editing") == "location":
                 draft.pop("editing")
             draft["lat"], draft["lon"] = point
@@ -137,6 +165,7 @@ class Conversation:
             else:
                 if draft.get("editing") == "description":
                     draft.pop("editing")
+                    draft.pop("preset", None)
                 draft["description"] = text
                 draft.pop("custom", None)
         return draft, " ".join(notices)

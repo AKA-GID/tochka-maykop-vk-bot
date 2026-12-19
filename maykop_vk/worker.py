@@ -85,8 +85,10 @@ class Worker(Conversation):
             if isinstance(client_info, dict):
                 if client_info.get("keyboard") is False:
                     keys = None
-                elif isinstance(client_info.get("button_actions"), list) and "location" not in client_info["button_actions"]:
-                    keys["buttons"] = [row for row in keys["buttons"] if row[0]["action"]["type"] != "location"]
+                elif isinstance(client_info.get("button_actions"), list):
+                    supported = client_info["button_actions"]
+                    keys["buttons"] = [row for row in keys["buttons"]
+                                       if row[0]["action"]["type"] == "text" or row[0]["action"]["type"] in supported]
             if attachment:
                 self.vk.send(peer, digest, reply, keys, attachment=attachment)
             else:

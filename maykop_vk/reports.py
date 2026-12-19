@@ -2,7 +2,8 @@
 import re
 from typing import NamedTuple
 
-from .categories import CATEGORIES, PRESETS
+from .categories import CATEGORIES, PRESETS, preset
+from .geography import in_city, place_label
 from .transport import ConfigError, InputRejected
 
 
@@ -56,15 +57,14 @@ class Reports:
         """)
 
     def report(self, event_hash, data):
-        if (data["category"] not in CATEGORIES or not 44.545 <= data["lat"] <= 44.68
-                or not 39.97 <= data["lon"] <= 40.205):
+        if data["category"] not in CATEGORIES or not in_city(data["lat"], data["lon"]):
             raise InputRejected()
         self.db.execute("""
             INSERT INTO reports(g,receipt,category,description,lat,lon,attachment,title)
             VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(receipt) DO NOTHING
         """, (self.group, event_hash, data["category"], data.get("description", ""),
               data["lat"], data["lon"], data.get("attachment"),
-              public_title(data["category"], data.get("description"))))
+              public_title(data["category"], data.get("title", data.get("description")))))
         return self.db.execute("SELECT id,status FROM reports WHERE g=? AND receipt=?",
                                (self.group, event_hash)).fetchone()
 
@@ -79,21 +79,23 @@ class Reports:
 
     def change(self, actor, number, version, action):
         row = self.db.execute("""
-            SELECT category,title,description FROM reports WHERE g=? AND id=? AND version=? AND status='pending'
+            SELECT category,title,description,lat,lon FROM reports WHERE g=? AND id=? AND version=? AND status='pending'
         """, (self.group, number, version)).fetchone()
         if not row:
             return False
-        old, old_title, description = row
+        old, old_title, description, lat, lon = row
+        if action == "approved" and not in_city(lat, lon):
+            return False
         title = old_title
         if action in CATEGORIES:
             if old == action:
                 return False
             category, status = action, "pending"
             title = public_title(category, description)
-        elif action in ("title0", "title1", "title2"):
+        elif action.startswith("title"):
             category, status = old, "pending"
-            title = PRESETS[category][int(action[-1])]
-            if title == old_title:
+            title = preset(category, action[5:])
+            if not title or title == old_title:
                 return False
         elif action in ("approved", "rejected", "clarification"):
             category, status = old, action
@@ -121,9 +123,9 @@ def public_reports(db, group):
     """, (group,))
     result = []
     for number, category, lat, lon, title in rows:
-        if category not in CATEGORIES:
+        if category not in CATEGORIES or not in_city(lat, lon):
             continue
         title = public_title(category, title)
         result.append(dict(id=number, category=category, title=title,
-                           lat=lat, lon=lon, status="approved"))
+                           place=place_label(lat, lon), lat=lat, lon=lon, status="approved"))
     return result

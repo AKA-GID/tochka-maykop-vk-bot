@@ -1,10 +1,12 @@
-import { CITY_BOUNDS } from './cityMap'
+import { inCity } from './boundary'
+import winter from '../../maykop_vk/winter.json'
 import labels from '../../maykop_vk/labels.json'
 
 export type Category = keyof typeof labels
 export { labels }
 export interface Report {
   title: string
+  place: string
   category: Category
   id: number
   lat: number
@@ -19,14 +21,16 @@ export async function loadReports(signal: AbortSignal): Promise<Report[]> {
   return data.filter(item =>
     item?.status === 'approved' && Number.isSafeInteger(item.id) &&
     Number.isFinite(item.lat) && Number.isFinite(item.lon) &&
-    CITY_BOUNDS.contains([item.lat, item.lon])
+    inCity(item.lat, item.lon)
   ).map(item => ({
     id: item.id, lat: item.lat, lon: item.lon,
+    place: typeof item.place === 'string' && item.place.trim() ? item.place : 'Майкоп · точка на карте',
     title: typeof item.title === 'string' ? item.title : 'Проблема на карте',
     category: Object.hasOwn(labels, item.category) ? item.category : 'other',
   }))
 }
 
+export const winterTitles = new Set(Object.values(winter).flat())
 export const categories = Object.keys(labels) as Category[]
 
 export function quantity(count: number) {

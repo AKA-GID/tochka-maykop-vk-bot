@@ -1,6 +1,8 @@
 import json
+from datetime import datetime, timedelta, timezone
 
-from .categories import CATEGORY_BUTTONS, PRESETS
+from .categories import CATEGORY_BUTTONS, PRESETS, WINTER_OPTIONS
+from .geography import place_label
 
 
 WELCOME = ("👋 Это «Точка Майкоп». Здесь можно сообщить о проблеме в городе. "
@@ -10,10 +12,20 @@ CATEGORIES_TEXT = "1️⃣ К какой теме относится пробл�
 PRIVACY = "Не отправляйте телефоны, лица, номера машин и другие личные данные."
 
 
+def winter_season():
+    return datetime.now(timezone(timedelta(hours=3))).month in (11, 12, 1, 2, 3)
+
+
 def button(label, action, revision="", color="default"):
     payload = json.dumps({"tm": action, "rev": revision}, separators=(",", ":"))
     return {"action": {"type": "text", "label": label, "payload": payload},
             "color": color}
+
+
+def map_button(lat, lon):
+    return {"action": {"type": "open_link", "label": "Показать на карте",
+                       "link": f"https://yandex.ru/maps/?pt={lon},{lat}&z=18",
+                       "payload": '{"tm":"map"}'}}
 
 
 def keyboard(*rows):
@@ -45,7 +57,18 @@ def render_prompt(stage, draft, photos_enabled):
         return WELCOME, keyboard([button("Сообщить о проблеме", "start", color="primary")])
     if stage == "category":
         keys = [button(label, "cat:" + cat, rev, "primary") for cat, label in CATEGORY_BUTTONS.items()]
-        return CATEGORIES_TEXT + cancel_hint, keyboard(keys[:2], keys[2:], cancel)
+        if draft.get("winter"):
+            options = [title for _, title in WINTER_OPTIONS]
+            winter = [[button(title, "winter:" + str(i), rev)] for i, title in enumerate(options, 1)]
+            hint = "Что случилось? Выберите вариант или пришлите его номер.\n" + "\n".join(
+                f"{i}. {label}" for i, label in enumerate(options, 1))
+            return hint, keyboard(*winter, [button("Назад", "back", rev)], cancel)
+        rows = [keys[:2], keys[2:4], keys[4:]]
+        hint = CATEGORIES_TEXT
+        if not draft.get("editing") and winter_season():
+            rows.insert(0, [button("❄️ Снег и лёд", "winter", rev)])
+            hint += " Для снега и льда напишите «зима»."
+        return hint + cancel_hint, keyboard(*rows, cancel)
     change = [button("Сменить категорию", "category_edit", rev)]
     if stage in ("description", "location"):
         payload = json.dumps({"tm": "geo", "rev": rev}, separators=(",", ":"))
@@ -67,13 +90,17 @@ def render_prompt(stage, draft, photos_enabled):
                 keyboard([button("Без фото", "photo_skip", rev)], change, cancel))
     cat = CATEGORY_BUTTONS[draft["category"]]
     photo = "приложено" if draft.get("photo") else "не приложено"
-    point = f"{draft['lat']:.6f}, {draft['lon']:.6f}"
+    point = place_label(draft["lat"], draft["lon"])
+    description = draft.get("description", "Без описания")
+    if draft.get("preset") in PRESETS[draft["category"]] and draft["preset"] != description:
+        description = draft["preset"] + "\n" + description
     prompt = (
-        f"Проверьте заявку · {cat}\n{draft.get('description', 'Без описания')}\nФото: {photo}\n"
-        f"📍 {point}\nhttps://yandex.ru/maps/?pt={draft['lon']},{draft['lat']}&z=18\n"
+        f"Проверьте заявку · {cat}\n{description}\nФото: {photo}\n"
+        f"📍 {point} · © OpenStreetMap\n"
         "После одобрения место, категория и краткое название появятся на карте. Не отмечайте частное жильё. "
         "Нажимая «Отправить», вы подтверждаете, что проблема именно здесь. "
         "Можно написать «изменить место» или «отправить»."
     )
-    return prompt, keyboard([button("Отправить", "confirm", rev, "positive")],
+    return prompt, keyboard([map_button(draft["lat"], draft["lon"])],
+                            [button("Отправить", "confirm", rev, "positive")],
                             [button("Изменить место", "geo_edit", rev)], change, cancel)

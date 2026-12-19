@@ -1,10 +1,12 @@
 import json
 import threading
+from unittest.mock import patch
 from urllib.request import urlopen
 
+from maykop_vk.geography import BOUNDARY, in_city, place_label
 from maykop_vk.public import server
 from maykop_vk.reports import moderator_ids, public_reports
-from maykop_vk.transport import ConfigError, Temporary
+from maykop_vk.transport import ConfigError, InputRejected, Temporary
 from .atlas import ATTACHMENT, Dialog
 from .fixtures import PHOTO, WorkerCase, incoming, point
 
@@ -52,7 +54,7 @@ class Atlas(WorkerCase):
         self.assertFalse(c.worker.event(9, c.event))
         c.send(peer=11, payload=approval)
         self.assertEqual(get(), [dict(id=1, category="roads", title="Проблема на карте",
-                                      lat=44.6084, lon=40.1, status="approved")])
+                                      place="ул. Победы", lat=44.6084, lon=40.1, status="approved")])
         self.assertEqual(public_reports(self.db, 10), [])
         self.assertEqual(self.db.execute("SELECT count(*) FROM decisions").fetchone()[0], 1)
 
@@ -123,8 +125,9 @@ class Atlas(WorkerCase):
         c.press("Без фото")
         c.press("Изменить место")
         c.send("55, 37")
-        c.press("Отправить")
         self.assertIn("за пределами", c.vk.send.call_args.args[2])
+        c.send("Отправить")
+        self.assertEqual(c.worker.backend.queue()[0], 0)
         c.send(geo=point())
         c.vk.send.side_effect = [Temporary(), None]
         with self.assertRaises(Temporary):
@@ -132,6 +135,86 @@ class Atlas(WorkerCase):
         self.assertEqual(c.worker.backend.queue()[0], 0)
         c.worker.event(9, c.event)
         self.assertEqual(c.worker.backend.queue()[0], 1)
+
+    @patch("maykop_vk.prompts.winter_season", return_value=True)
+    def test_winter_button_caption_and_junction(self, _season):
+        c = self.chat
+        title = "Улица не очищена от снега"
+        place = "ул. Крестьянская / ул. Майкопская"
+        c.send("начать")
+        c.press("❄️ Снег и лёд")
+        c.press("Назад")
+        c.press("❄️ Снег и лёд")
+        c.press(title)
+        c.send("Частный комментарий", attachments=[ATTACHMENT], geo={"coordinates": [44.611629, 40.098489]})
+        for actor in (7, 11):
+            if actor == 11:
+                c.press("Отправить")
+                self.assertEqual(public_reports(self.db, 9), [])
+                c.send("Модерация", 11)
+            text, keyboard = c.vk.send.call_args.args[2:4]
+            self.assertIn(title, text)
+            self.assertIn("Частный комментарий", text)
+            self.assertIn(place, text)
+            self.assertNotIn("44.611", text)
+            links = [b["action"]["link"] for row in keyboard["buttons"]
+                     for b in row if b["action"]["type"] == "open_link"]
+            self.assertEqual(links, ["https://yandex.ru/maps/?pt=40.098489,44.611629&z=18"])
+        c.press("Одобрить", 11)
+        self.assertEqual(public_reports(self.db, 9), [
+            dict(id=1, category="roads", title=title, lat=44.611629, lon=40.098489, place=place, status="approved")
+        ])
+
+    @patch("maykop_vk.prompts.winter_season", return_value=False)
+    def test_winter_text_and_moderator_titles_off_season(self, _season):
+        c = self.chat
+        c.send("начать")
+        self.assertNotIn("Снег и лёд", str(c.vk.send.call_args.args[3]))
+        c.send("зима")
+        self.assertIn("3. Опасность падения льда с крыши", c.vk.send.call_args.args[2])
+        c.send("3")
+        c.send(geo=point(), attachments=[ATTACHMENT])
+        c.press("Отправить")
+        c.send("Модерация", 11)
+        c.press("Одобрить", 11)
+        item = public_reports(self.db, 9)[0]
+        self.assertEqual((item["category"], item["title"]), ("other", "Опасность падения льда с крыши"))
+        c.submit()
+        c.send("Модерация", 11)
+        c.press("Название на карте", 11)
+        c.press("Гололёд на тротуаре", 11)
+        c.press("Одобрить", 11)
+        self.assertEqual(public_reports(self.db, 9)[0]["title"], "Гололёд на тротуаре")
+
+    def test_place_precision_and_boundary(self):
+        self.assertEqual(place_label(44.611, 40.098), "ул. Майкопская, у д. 81")
+        self.assertEqual(place_label(44.626, 40.132), "Майкоп · точка на карте")
+        self.assertEqual(BOUNDARY[0], BOUNDARY[-1])
+        self.assertTrue(all(in_city(lat, lon) for lon, lat in BOUNDARY))
+        self.assertFalse(in_city(44.645, 40.16))
+
+    def test_outside_polygon_inside_old_box(self):
+        c = self.chat
+        backend = c.worker.backend
+        c.send("дороги")
+        c.send(geo={"coordinates": [44.645, 40.16]}, attachments=[ATTACHMENT])
+        self.assertIn("за пределами", c.vk.send.call_args.args[2])
+        c.send("отправить")
+        self.assertEqual(backend.queue()[0], 0)
+        with self.assertRaises(InputRejected):
+            backend.report("other-receipt", dict(category="roads", lat=44.645, lon=40.16))
+        c.send(geo=point())
+        c.press("Отправить")
+        self.assertEqual(backend.queue()[1].attachment, "photo7_51_fixture")
+        # A legacy row can still be clarified or rejected, never approved.
+        self.db.execute("UPDATE reports SET lat=44.645,lon=40.16")
+        self.db.commit()
+        c.send("Модерация", 11)
+        self.assertNotIn("Одобрить", str(c.vk.send.call_args.args[3]))
+        self.assertFalse(backend.change(11, 1, 1, "approved"))
+        self.assertTrue(backend.change(11, 1, 1, "clarification"))
+        self.db.execute("UPDATE reports SET status='approved'")
+        self.assertEqual(public_reports(self.db, 9), [])
 
     def test_configuration(self):
         self.assertEqual(moderator_ids(""), set())
