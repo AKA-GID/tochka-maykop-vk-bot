@@ -1,0 +1,30 @@
+:root {
+  font-family: 'Manrope Variable', sans-serif;
+  --paper: #faf8f2;
+  --ink: #242923;
+  --accent: #b5492c;
+  --line: #e4e1d9;
+  --muted: #636861;
+  --shadow: 0 2px 8px #38280920, 0 1px 2px #38280920;
+  --gap: 12px;
+  --pad: 20px;
+  --radius: 16px;
+  --speed: 220ms;
+  --small: 13px;
+  --heading: 21px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.roads { --cat: #b94b32 }
+.lighting { --cat: #ca810d }
+.trash { --cat: #5172af }
+.trees { --cat: #348064 }
+.other { --cat: #816198 }
+* { box-sizing: border-box }
+body, h1, h2 { margin: 0 }
+button, a { cursor: pointer; border: none; color: inherit; background: none; font: inherit; text-decoration: none; padding: 0; gap: 7px; display: flex; align-items: center; justify-content: center }
+button:focus-visible, a:focus-visible, .pin:focus-visible { outline: 3px solid #165c9b; outline-offset: -3px }
+svg { flex: none }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important }
+}

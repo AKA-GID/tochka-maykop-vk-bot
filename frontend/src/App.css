@@ -1,0 +1,76 @@
+main { height: 100dvh; display: grid; grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(342px,28vw,418px); position: relative; overflow: hidden }
+header { grid-column: 1/-1; display: flex; justify-content: space-between; align-items: center; height: 80px; padding: 0 28px; border-bottom: 1px solid var(--line); position: relative }
+h1,h2 { display: flex; align-items: center; gap: 10px; font-size: var(--heading); font-weight: 800; letter-spacing: -.04em }
+h1 { font-size: 27px }
+h1 svg { color: var(--accent) }
+.panorama { position: absolute; bottom: 0; left: 52%; transform: translateX(-50%); width: min(620px,48%); clip-path: polygon(0 100%,14% 63%,22% 0,78% 0,86% 61%,100% 100%) }
+.report { background: var(--accent); color: white; height: 44px; padding: 0 18px; font-size: 15px; font-weight: 750; border-radius: 12px }
+.report:hover { background: #963b24 }
+section { position: relative; min-height: 0; isolation: isolate }
+.map { position: absolute; inset: 0; background: #ecebe5; z-index: 0 }
+.leaflet-tile-pane { filter: saturate(.42) brightness(1.025) }
+.leaflet-control-attribution a { display: inline; color: var(--ink) }
+nav, .controls { display: flex; gap: 7px; position: absolute; top: var(--pad); left: var(--pad); right: 0 }
+nav { padding: 6px var(--pad) 12px 5px; margin: -6px 0 0 -5px; overflow-x: auto; scrollbar-width: none }
+nav button,.controls button,.browse { background: white; box-shadow: var(--shadow); height: 42px; border-radius: 24px; font-size: 14px; font-weight: 750; padding: 0 16px; transition: background var(--speed),color var(--speed) }
+nav svg { color: var(--cat) }
+nav [aria-pressed=true] { background: var(--ink); color: white }
+nav [aria-pressed=true] svg { color: inherit }
+nav [aria-pressed=false]:hover,.controls button:hover { background: var(--paper) }
+.controls { flex-direction: column; top: 50%; left: auto; right: 18px; transform: translateY(-50%); gap: 1px }
+.controls button { width: 44px; height: 44px; padding: 0; border-radius: 12px }
+.controls button:first-child { border-radius: 12px 12px 0 0 }
+.controls button:nth-child(2) { border-radius: 0 0 12px 12px }
+.controls button:last-child { margin-top: 10px }
+.warning { position: absolute; top: 85px; left: 15px; background: white; padding: 8px; border-radius: 8px; font-size: var(--small) }
+.pin { display: grid; place-items: start center; animation: show var(--speed) ease-out }
+.pin span { display: grid; place-items: center; width: 40px; height: 40px; background: var(--cat); border: 3px solid white; color: white; border-radius: 50% 50% 50% 8px; transform: rotate(-45deg); box-shadow: -2px 3px 7px #3123114d; transition: scale var(--speed),box-shadow var(--speed); transform-origin: center }
+.pin svg { width: 21px; height: 21px; transform: rotate(45deg); stroke-width: 2.2 }
+.pin.active,.pin:hover { z-index: 10000 !important }
+.pin.active span,.pin:hover span { scale: 1.2; box-shadow: 0 0 0 6px color-mix(in srgb,var(--cat) 24%,transparent), -2px 3px 8px #31231155 }
+@keyframes show { from { opacity: 0 } }
+aside { padding: 0 var(--pad); display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--paper); min-height: 0 }
+h2 { padding: 24px 0 18px }
+h2 span { background: #eae7df; font-size: 14px; padding: 3px 10px; border-radius: 20px; letter-spacing: 0 }
+.cards { overflow-y: auto; padding-bottom: var(--pad); scrollbar-width: thin }
+article { background: white; border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: var(--gap); overflow: hidden; transition: border-color var(--speed), background var(--speed) }
+article.active { border-color: var(--cat); background: color-mix(in srgb,var(--cat) 5%,white) }
+article button { width: 100%; text-align: left; padding: 16px; gap: 14px; border-radius: var(--radius) }
+article button > svg { color: var(--muted); transition: transform var(--speed) }
+article button[aria-expanded=true] > svg { transform: rotate(90deg) }
+.symbol { display: grid; place-items: center; align-self: flex-start; color: var(--cat); background: color-mix(in srgb,var(--cat) 12%,white); border-radius: 13px; width: 44px; height: 44px; flex: none }
+.copy { display: grid; flex: 1; gap: 3px }
+.label { font-size: var(--small); font-weight: 800; color: color-mix(in srgb,var(--cat) 78%,black) }
+strong { font-size: 17px; letter-spacing: -.02em; font-weight: 800 }
+.meta,.coords { display: flex; align-items: center; gap: 6px; font-size: var(--small); color: var(--muted); font-weight: 600; margin-top: 6px }
+.meta svg { color: #28745a }
+.coords { justify-content: start; padding: 13px 18px; border-top: 1px solid var(--line); margin: 0; color: var(--ink); font-weight: 700 }
+.coords svg:last-child { margin-left: auto }
+.coords:hover { color: var(--accent) }
+.message { text-align: center; padding: 18px; font-weight: 650 }
+.message button { color: var(--accent); margin: 12px auto }
+.small { display: none }
+@media(max-width: 1000px) {
+  .panorama { width: 38% }
+}
+@media(max-width:760px) {
+  :root { --pad: 12px }
+  main { grid-template-columns: 1fr }
+  header { padding: 0 13px; height: 64px }
+  h1 { font-size: clamp(15px,4.8vw,21px); gap: 4px }
+  h1 svg { width: 24px }
+  .panorama { display: none }
+  .report { font-size: clamp(12px,3.4vw,14px); height: 40px; padding: 0 11px; gap: 4px }
+  nav button { padding: 0 13px; height: 40px; font-size: var(--small) }
+  .controls { right: 12px; top: 42% }
+  .small { display: flex }
+  .browse,.sheet,aside { position: absolute; bottom: max(24px,env(safe-area-inset-bottom)); left: 12px; right: 12px; box-shadow: var(--shadow) }
+  .browse { margin: auto; width: fit-content; background: var(--ink); color: white; height: 45px; padding: 0 20px }
+  aside { display: none; max-height: 60dvh; border-radius: 20px }
+  aside.open { display: flex; animation: show var(--speed) }
+  h2 { padding: 10px 0 8px 6px; font-size: 18px }
+  h2 button,.sheet button { width: 42px; height: 42px; margin-left: auto }
+  .sheet { background: white; padding: 18px 12px 0 18px; border-radius: 20px; display: grid; grid-template-columns: auto 1fr auto; gap: 12px }
+  .sheet .coords { grid-column: 1/-1; padding: 14px 8px 15px 0 }
+  .sheet button { margin-top: -8px }
+}
