@@ -27,8 +27,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
 
-def server(path, group, port=8765):
-    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+def server(path, group, port=8765, *, bind="127.0.0.1"):
+    http = ThreadingHTTPServer((bind, port), Handler)
     http.uri = Path(path).resolve().as_uri() + "?mode=ro"
     http.group = group
     return http
@@ -39,6 +39,7 @@ if __name__ == "__main__":
     parser.add_argument("database")
     parser.add_argument("group", type=int)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--bind", default="127.0.0.1", choices=("127.0.0.1", "0.0.0.0"))
     args = parser.parse_args()
-    with server(args.database, args.group, args.port) as http:
+    with server(args.database, args.group, args.port, bind=args.bind) as http:
         http.serve_forever()
