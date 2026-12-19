@@ -35,3 +35,14 @@ class Photos:
             ):
                 return "data:" + mime + ";base64," + base64.b64encode(blob).decode()
         return None
+
+
+def private_attachment(photo):
+    """Only reuse a single structured VK photo reference in the moderator DM."""
+    import re
+    owner, number = photo.get("owner_id"), positive(photo.get("id"))
+    key = photo.get("access_key", "")
+    if (type(owner) is not int or not owner or not number or not isinstance(key, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{0,256}", key)):
+        return None
+    return f"photo{owner}_{number}" + ("_" + key if key else "")

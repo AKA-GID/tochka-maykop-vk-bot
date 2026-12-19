@@ -23,6 +23,18 @@ class Clients(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(second["message"], ["Место проблемы"])
 
+    def test_unavailable_vk_photo_keeps_moderator_keyboard(self):
+        transport = Mock()
+        vk = VK("mock-key", transport)
+        transport.json.side_effect = [{"error": {"error_code": 15}}, {"response": 20}]
+        vk.send(11, "1" * 64, "Заявка", {"buttons": []}, attachment="photo7_51_fixture")
+        first, second = (parse_qs(call.kwargs["data"].decode()) for call in transport.json.call_args_list)
+        self.assertEqual(first["attachment"], ["photo7_51_fixture"])
+        self.assertNotIn("attachment", second)
+        self.assertIn("Фото недоступно", second["message"][0])
+        self.assertEqual(first["keyboard"], second["keyboard"])
+        self.assertEqual(first["random_id"], second["random_id"])
+
     def test_photo_destination_no_redirect_no_token(self):
         transport = Mock()
         photos = Photos(transport, True)

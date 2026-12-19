@@ -121,22 +121,25 @@ class VK:
         except HTTPError:
             raise Temporary() from None
 
-    def send(self, peer, event_hash, message, keyboard=None):
+    def send(self, peer, event_hash, message, keyboard=None, attachment=None):
         random_id = int(event_hash[:8], 16) % (2**31 - 1) + 1
         params = dict(peer_id=peer, random_id=random_id, message=message,
                       dont_parse_links=1, disable_mentions=1)
         if keyboard is not None:
             params["keyboard"] = json.dumps(keyboard, ensure_ascii=False, separators=(",", ":"))
-        try:
+        if attachment:
+            params["attachment"] = attachment
+        while True:
             try:
                 self.call("messages.send", **params)
+                return
             except VKError as exc:
-                if keyboard is None or exc.code not in (100, 911, 912):
-                    raise
-                # A client/group with keyboards disabled must still get the text fallback.
-                params.pop("keyboard")
-                self.call("messages.send", **params)
-        except VKError as exc:
-            # Closed/deactivated recipient is definitive, not fatal to other chats.
-            if exc.code not in (900, 901, 902):
-                raise Temporary() from None
+                if exc.code in (900, 901, 902):
+                    return
+                if "attachment" in params and exc.code in (15, 100, 129):
+                    params.pop("attachment")
+                    params["message"] += "\nФото недоступно в ВК."
+                elif "keyboard" in params and exc.code in (100, 911, 912):
+                    params.pop("keyboard")
+                else:
+                    raise Temporary() from None

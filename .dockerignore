@@ -1,0 +1,16 @@
+**
+!vk_worker.py
+!maykop_vk/*.py
+!maykop_vk/*.json
+!maykop_vk/streets.json.gz
+!maykop_vk/GEODATA.md
+!frontend/package*.json
+!frontend/tsconfig*.json
+!frontend/index.html
+!frontend/vite.config.ts
+!frontend/src/**/*.ts
+!frontend/src/**/*.tsx
+!frontend/src/**/*.css
+!frontend/src/art/*.svg
+!frontend/src/art/*.webp
+!docker/nginx.conf

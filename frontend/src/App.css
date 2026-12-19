@@ -1,0 +1,197 @@
+main { height: 100dvh; position: relative; overflow: hidden; isolation: isolate }
+section,.map { position: absolute; inset: 0; z-index: 0; background: #f0efea; font: inherit }
+.map .raster { filter: saturate(.35) brightness(1.04) }
+.map .leaflet-control-attribution { font-size: 10px; padding: 2px 8px; border-radius: 8px 0 0 }
+.map .leaflet-control-attribution a { display: inline; color: #4a5655 }
+.warning { position: absolute; top: 98px; right: 15px; background: white; padding: 8px; border-radius: 8px; font-size: var(--small) }
+
+/* Floating filter rail */
+nav { position: absolute; top: var(--gutter); left: calc(var(--panel) + 2 * var(--gutter)); right: var(--gutter);
+  width: fit-content; max-width: calc(100% - var(--panel) - 3 * var(--gutter)); margin-inline: auto; display: flex;
+  padding: 6px; gap: 2px; background: white; box-shadow: var(--shadow); border-radius: 22px; overflow-x: auto;
+  scrollbar-width: none; transition: left var(--ease), max-width var(--ease) }
+nav button { position: relative; flex: none; isolation: isolate; height: 48px; gap: 6px; padding: 0 16px;
+  border-radius: 16px; font-size: 15px; font-weight: 750; letter-spacing: -.025em; transition: color var(--ease); --size: 27px }
+nav .object { transition: transform var(--ease) }
+nav span:last-child { white-space: nowrap }
+nav .tab { position: absolute; inset: 0; border-radius: inherit; background: var(--ink); z-index: -1 }
+nav [aria-pressed=true] { color: white }
+.wide nav { left: 178px; max-width: calc(100% - 210px) }
+.controls { transition: top var(--ease),transform var(--ease); position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); display: grid; gap: 12px }
+.controls div,.controls > button,.restore { background: white; box-shadow: var(--shadow); border-radius: 18px; overflow: hidden }
+.controls button { height: 48px; width: 48px; transition: background var(--ease) }
+.controls button + button { border-top: 1px solid var(--line) }
+.controls svg { width: 22px }
+main > .report { position: absolute; bottom: var(--gutter); left: var(--gutter); box-shadow: var(--shadow) }
+.restore { position: absolute; top: var(--gutter); left: var(--gutter); padding: 0 18px; height: 54px; font-size: 15px; font-weight: 760 }
+
+/* Map markers. Leaflet handles geography, only the inner badge scales. */
+.pin { pointer-events: auto; position: absolute; top: -25px; left: -25px; width: 50px; height: 50px;
+  outline-offset: 3px; border-radius: 50%; --size: 33px }
+.badge { position: relative; display: grid; place-items: center; width: 46px; height: 46px; background: white;
+  border-radius: 50%; box-shadow: 0 2px 5px #25373233, 0 6px 12px #242b231a;
+  transition: transform var(--ease),box-shadow var(--ease); animation: appear var(--ease) }
+.pin:not(.cluster) .badge::before { content: ''; position: absolute; inset: 2px; border: 2px solid var(--cat); border-radius: 50% }
+.cluster .badge { width: 53px; height: 53px; flex: none }
+.cluster svg { position: absolute; width: 47px; height: 47px; transform: rotate(-90deg) }
+.neighbors { font-size: 11px; line-height: 18px; padding: 0 5px; background: var(--ink); color: white; font-weight: 750;
+  border-radius: 20px; position: absolute; top: -6px; left: 67%; white-space: nowrap }
+.cluster b { font-size: 18px; letter-spacing: -.06em; font-weight: 820 }
+.pin.active .badge, .pin:focus-visible .badge { transform: scale(1.19); box-shadow: 0 5px 16px #22252838, 0 0 0 6px #ffffff90 }
+.pin.chosen .badge { box-shadow: 0 4px 14px #212d2338, 0 0 0 7px color-mix(in srgb, var(--cat) 32%, transparent) }
+.hint { position: absolute; bottom: calc(100% + 15px); white-space: nowrap; color: white; background: var(--ink); font-size: var(--small);
+  line-height: 1.4; font-weight: 700; padding: 8px 13px; border-radius: 12px; box-shadow: var(--shadow);
+  opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity var(--ease), transform var(--ease) }
+.hint::after { content: ''; position: absolute; left: calc(50% - 5px); bottom: -4px; background: inherit; width: 10px; height: 10px; transform: rotate(45deg) }
+.pin:focus-visible .hint, .pin.chosen .hint { opacity: 1; transform: none }
+@keyframes appear { from { opacity: 0; scale: .8 } }
+
+/* City identity and issue list */
+aside { display: flex; flex-direction: column; position: absolute; inset: var(--gutter) auto var(--gutter) var(--gutter);
+  background: #fff; width: var(--panel); border-radius: var(--round); overflow: hidden;
+  box-shadow: 0 10px 38px #1f2c221c, 0 1px 5px #20281b12; transition: transform var(--ease), visibility var(--ease) }
+header { background: var(--paper); padding: 0 var(--pad); display: flex; align-items: center; position: relative; flex: none;
+  height: 82px; border-bottom: 1px solid var(--line); isolation: isolate }
+h1 { font-size: 30px; font-weight: 820; line-height: 1.02; letter-spacing: -.065em }
+h1 span { color: var(--action) }
+.heading { display: flex; align-items: center; gap: 9px; padding: 14px var(--pad) 8px; min-height: 62px }
+h2 { font-size: var(--title); font-weight: 800; letter-spacing: -.045em }
+.count { font-size: 14px; font-weight: 760; padding: 3px 9px; border-radius: 30px; background: #f2f2ef; font-variant-numeric: tabular-nums }
+.heading button,.close,.pager button { width: 40px; height: 40px; color: var(--muted); border-radius: 14px }
+.heading button:last-child,.heading .down { margin-left: auto; margin-right: -9px }
+.heading button:first-child { margin-left: -10px }
+.cards { flex: 1; padding: 0 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #dfdfdb transparent }
+article { position: relative; border-radius: 18px; transition: background var(--ease); scroll-margin: 8px }
+article + article::before { content: ''; height: 1px; background: var(--line); position: absolute; left: 78px; right: 14px }
+article.selected::before,article.selected + article::before { opacity: 0 }
+article.active, article.selected { background: color-mix(in srgb, var(--cat) 10%, white) }
+article button,.issue { text-align: left; display: flex; align-items: center; width: 100%; gap: 13px; padding: 14px 12px; border-radius: 18px }
+article button > svg { color: #989fa3; transition: transform var(--ease) }
+article.selected button > svg { transform: rotate(90deg) }
+.symbol { display: grid; place-items: center; background: color-mix(in srgb, var(--cat) 14%, white);
+  width: 52px; height: 52px; border-radius: 17px; flex: none; --size: 42px }
+.symbol .object { transition: transform var(--ease) }
+.copy { display: grid; flex: 1; gap: 5px; min-width: 0 }
+.place { display: flex; align-items: baseline; gap: 4px; font-size: 13px; font-weight: 640; line-height: 1.35;
+  overflow-wrap: anywhere; color: #424a50 }
+.place svg { align-self: flex-start; margin-top: 2px; color: var(--muted) }
+nav .winter svg { width: var(--size); height: var(--size); padding: 3px; stroke-width: 2.4; color: #2681b8 }
+nav .winter[aria-pressed=true] svg { color: #a4dfff }
+.map { background: #e3e8e4 }
+.map .leaflet-tile { clip-path: inset(100%) }
+strong { font-size: 16.5px; line-height: 1.24; font-weight: 790; letter-spacing: -.026em; overflow-wrap: anywhere }
+.meta, .directions, .extra { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--small); font-weight: 600 }
+.meta span { margin: 0 1px }
+.meta svg { color: #24936a; stroke-width: 2.3 }
+.extra { overflow: hidden; justify-content: space-between; padding-inline: var(--pad) }
+.extra > span { font-variant-numeric: tabular-nums }
+.directions { color: var(--ink); font-weight: 710; min-height: 44px }
+.directions:hover { color: var(--action) }
+footer { border-top: 1px solid var(--line); padding: 17px 18px; background: white }
+.report { background: var(--action); color: white; padding: 0 18px; justify-content: flex-start; gap: 10px;
+  height: 56px; border-radius: 17px; font-size: 17px; letter-spacing: -.02em; font-weight: 760;
+  transition: transform var(--ease), background var(--ease) }
+.report svg:last-child { margin-left: auto; transition: transform var(--ease) }
+.report:active { transform: scale(.98) }
+.message { padding: 20px; font-size: 16px; text-align: center; font-weight: 680 }
+.message button,.more { font-size: 15px; color: var(--action); font-weight: 740; margin: 10px auto; min-height: 42px }
+.sheet,.browse,.down,.grip { display: none }
+@media(hover:hover) {
+  nav button:hover .object,article:hover .object { transform: scale(1.12) translateY(-2px) rotate(-5deg) }
+  .controls button:enabled:hover,.heading button:hover { background: #f1f2ee }
+  .pin:hover .hint { opacity: 1; transform: none }
+  .pin:hover .badge { transform: scale(1.13) }
+  .report:hover { background: #c23a1c }
+  .report:hover svg:last-child { transform: translate(2px,-2px) }
+}
+@media(min-width:761px) {
+  .wide aside { transform: translateX(-115%); visibility: hidden }
+}
+@media(max-width:1200px) {
+  :root { --gutter: 16px }
+  nav button { padding: 0 10px; font-size: 14px; --size: 25px }
+}
+@media(min-width:761px) and (max-width:1070px) {
+  nav { padding: 5px; gap: 1px }
+  nav button { flex: 1; flex-direction: column; font-size: clamp(10px,1.3vw,13px); padding: 0 5px; gap: 1px; height: 56px; --size: 31px }
+}
+@media(max-width:760px) {
+  :root { --gutter: 12px; --pad: 18px; --round: 24px }
+  nav, .wide nav { top: max(10px,env(safe-area-inset-top)); left: 9px; right: 9px; padding: 5px; gap: 0;
+    width: auto; max-width: 490px; justify-content: space-between; border-radius: 20px }
+  nav button { flex: 1; flex-direction: column; font-size: clamp(10px,2.7vw,12px); letter-spacing: -.035em; gap: 0;
+    height: 59px; padding: 0 4px 3px; --size: 34px; border-radius: 15px }
+  .controls { top: 40%; gap: 8px }
+  .controls div,.controls > button { border-radius: 16px }
+  .controls button { height: 44px; width: 44px }
+  .controls svg { width: 21px }
+  .pin .hint { display: none }
+  .pin { scale: .91 }
+  .map .leaflet-control-attribution { font-size: 9px }
+  aside { inset: auto var(--gutter) max(20px,env(safe-area-inset-bottom)) var(--gutter); width: auto;
+    max-height: 64dvh; padding-top: 17px; transition: none }
+  .grip { display: block; position: absolute; top: 0; width: 100%; height: 27px; touch-action: none; user-select: none; cursor: grab; z-index: 1 }
+  .grip::before { content: ''; background: #dcdfdf; width: 38px; height: 4px; border-radius: 4px; display: block; margin: 9px auto }
+  .down { display: flex }
+  .hide,.restore,main > .report,aside:not(.peek) header,aside:not(.expanded) .heading,aside:not(.expanded) .cards { display: none }
+  .peek header { display: block; padding: 2px var(--pad) 0; height: 70px; border: 0; background: white }
+  .peek h1 { font-size: clamp(21px,6.1vw,28px); letter-spacing: -.05em; line-height: 1.25 }
+  .browse { display: flex; letter-spacing: -.015em; font-weight: 670; color: var(--muted); font-size: 14px; height: 36px }
+  .browse::after { content: ''; position: absolute; inset: 0 }
+  .sheet { position: relative; display: block; background: white; scrollbar-width: thin }
+  .issue { padding: 6px 47px 6px var(--pad); gap: 10px }
+  .close { position: absolute; top: 0; right: 7px }
+  .issue strong { font-size: 17px; text-wrap: pretty }
+  .issue .place { text-wrap: balance }
+  .issue .meta { font-size: 12px }
+  .extra { margin: 0 var(--pad); padding: 0; border-bottom: 1px solid var(--line); gap: 2px }
+  .pager { display: flex; justify-content: space-between; padding: 4px 8px 0 }
+  .pager button { width: auto; min-width: 46px; font-size: 14px; color: var(--ink); font-weight: 730 }
+  footer { padding: 10px 12px 12px; border-top: 0 }
+  .expanded footer { border-top: 1px solid var(--line) }
+  .report { height: 49px; font-size: 16px; border-radius: 15px }
+  .expanded .cards { flex: 1 1 auto }
+  .notice.peek header { height: auto }
+  .message { padding: 10px; font-size: 14px }
+  .message button { margin: 0 auto }
+  .heading { padding: 3px var(--pad) 6px; min-height: 48px }
+  @keyframes rise { from { transform: translateY(35px); opacity: .5 } }
+}
+.loading-map { position: absolute; bottom: 24px; right: 12px; background: white; padding: 8px 14px; border-radius: 14px;
+  font-size: var(--small); font-weight: 720; box-shadow: var(--shadow); animation: appear var(--ease) .35s backwards }
+.cluster .compact { font-size: 12px }
+.pin:active .badge { transform: scale(.93) }
+@media(max-width:760px) {
+  aside { transform: translateY(var(--drag, 0)); transition: transform var(--ease), height var(--ease) }
+  aside.dragging { transition: none }
+  aside.expanded { height: min(64dvh, 560px); animation: none }
+  aside.expanded.nearby { height: min(52dvh, 470px) }
+  main:has(aside.expanded) .controls { top: 91px; transform: none }
+  main:has(aside.expanded:not(.nearby)) .controls { display: none }
+  .loading-map, .warning { top: 90px; bottom: auto; right: auto; left: 12px }
+  .peek:not(.notice) { height: 158px }
+  .detail { height: 296px; overflow-y: auto }
+  footer { margin-top: auto }
+  .sheet { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto }
+  .sheet > div:first-child { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly }
+  .expanded .cards { animation: rise var(--ease) }
+  .sheet .directions { min-height: 43px }
+  .peek header { animation: rise var(--ease) }
+}
+@media(max-width:760px) and (max-height:640px) {
+  .detail { height: auto; max-height: 55dvh; overflow-y: auto }
+  .detail footer,.expanded footer { display: none }
+  aside.expanded.nearby { height: 47dvh }
+  main:has(aside.expanded) .controls { display: none }
+}
+@media(max-width:365px) {
+  nav { left: 5px; right: 5px; padding: 4px }
+  nav button { padding: 0 1px 3px; --size: 28px; font-size: 9.5px }
+  .symbol { width: 43px; height: 43px; --size: 35px }
+  .issue { gap: 7px; padding: 6px 43px 6px 9px }
+  .issue strong { font-size: 16px }
+  .meta, .issue .meta { font-size: 11px; gap: 3px }
+  .extra,.directions { font-size: 12px }
+  .heading { gap: 5px }
+  .heading h2 { font-size: 17px }
+}
