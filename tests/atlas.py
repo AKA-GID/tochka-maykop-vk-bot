@@ -43,6 +43,23 @@ class Dialog:
 
 def populate(dialog):
     for category, index, lat, lon in [
+        # A nearby group that splits on zoom and a pair at exactly one point.
+        ("roads", 2, 44.6215, 40.114),
+        ("trees", 2, 44.6213, 40.1194),
+        ("trash", 2, 44.6191, 40.1144),
+        ("lighting", 2, 44.6187, 40.1172),
+        ("roads", 0, 44.6185, 40.1154),
+        ("trash", 1, 44.602, 40.079),
+        ("roads", 1, 44.602, 40.079),
+        ("trees", 1, 44.6006, 40.082),
+        ("other", 2, 44.617, 40.046),
+        ("lighting", 0, 44.618, 40.047),
+        ("other", 1, 44.620, 40.048),
+        ("trash", 0, 44.597, 40.145),
+        ("trees", 0, 44.5965, 40.149),
+        ("trash", 2, 44.603, 40.061),
+        ("roads", 2, 44.6145, 40.141),
+        ("lighting", 2, 44.593, 40.110),
         ("roads", 1, 44.593, 40.064), ("trees", 1, 44.626, 40.132),
         ("lighting", 1, 44.632, 40.045), ("trash", 1, 44.598, 40.148),
         ("other", 0, 44.617, 40.076), ("trees", 0, 44.599, 40.089),

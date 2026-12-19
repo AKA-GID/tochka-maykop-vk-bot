@@ -26,3 +26,12 @@ export async function loadReports(signal: AbortSignal): Promise<Report[]> {
     category: Object.hasOwn(labels, item.category) ? item.category : 'other',
   }))
 }
+
+export const categories = Object.keys(labels) as Category[]
+
+export function quantity(count: number) {
+  const end = count % 10, last = count % 100
+  const word = last >= 11 && last <= 14 ? 'заявок'
+    : end === 1 ? 'заявка' : end >= 2 && end <= 4 ? 'заявки' : 'заявок'
+  return count + ' ' + word
+}
