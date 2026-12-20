@@ -138,7 +138,14 @@ export default function App() {
     else clear()
   }
 
-  function pick(item: Report) {
+  const [slide, setSlide] = useState(0)
+  function step(direction: number) {
+    const next = items[index + direction]
+    if (next) pick(next, direction)
+  }
+
+  function pick(item: Report, direction = 0) {
+    setSlide(direction)
     if (group && !group.has(item.id)) {
       setGroup(undefined)
       setList(false)
@@ -167,7 +174,7 @@ export default function App() {
   return <main className={showList ? '' : 'wide'} onKeyDown={e => {
     if (e.key === 'Escape' && (list || selected || group)) dismiss()
   }}>
-    <City panel={panel} items={visible} {...{ selected, hovered, highlight }} onPick={pick} onGroup={openGroup} onClear={clear}/>
+    <City items={visible} {...{ selected, hovered, highlight }} onPick={pick} onGroup={openGroup} onClear={clear}/>
     <nav aria-label="Категории">
       {filters.map(category => {
         const active = category === filter
@@ -261,16 +268,19 @@ export default function App() {
       </motion.div>
 
       {selected && <div className={'sheet ' + selected.category}>
-          <motion.div key={selected.id} initial={{ y: 15, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+          <motion.div key={selected.id} initial={reduced ? false : { x: slide * 34, y: slide ? 0 : 15, opacity: 0 }}
+            animate={{ x: 0, y: 0, opacity: 1 }}
             transition={transition} aria-live="polite">
-            <div className="issue"><Summary item={selected}/></div>
+            <motion.div className="issue" onPanEnd={(_, { offset }) => {
+              if (Math.abs(offset.x) > Math.max(42, Math.abs(offset.y) * 1.5)) step(offset.x < 0 ? 1 : -1)
+            }}><Summary item={selected}/></motion.div>
             <div className="extra"><span>№ {selected.id}</span><Details item={selected}/></div>
           </motion.div>
           <button ref={closeButton} className="close" aria-label="Закрыть" onClick={dismiss}><X size={20}/></button>
           <div className="pager">
-            <button aria-label="Предыдущая заявка" disabled={index === 0} onClick={() => pick(items[index-1])}><ChevronLeft/></button>
+            <button aria-label="Предыдущая заявка" disabled={index === 0} onClick={() => step(-1)}><ChevronLeft/></button>
             <button onClick={() => { select(undefined); setList(true) }}><List size={17}/>{index + 1} из {items.length}</button>
-            <button aria-label="Следующая заявка" disabled={index === items.length-1} onClick={() => pick(items[index+1])}><ChevronRight/></button>
+            <button aria-label="Следующая заявка" disabled={index === items.length-1} onClick={() => step(1)}><ChevronRight/></button>
           </div>
         </div>}
       <footer>
