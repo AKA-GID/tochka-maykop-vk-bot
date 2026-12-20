@@ -1,0 +1,57 @@
+x-backend: &backend
+  image: tochka-maykop-backend:${MAYKOP_VERSION:-local}
+  build:
+    context: .
+    target: backend
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+
+services:
+  bot:
+    <<: *backend
+    restart: "on-failure:3"
+    environment:
+      MAYKOP_LOCAL: "1"
+      MAYKOP_VK_DB: /data/worker.sqlite3
+      VK_GROUP_ID: ${VK_GROUP_ID:?Specify VK_GROUP_ID}
+      VK_GROUP_REF: ${VK_GROUP_REF:-tochka_maykop}
+      VK_MODERATOR_IDS: ${VK_MODERATOR_IDS:-}
+      MAYKOP_VK_ALLOW_PHOTOS: ${MAYKOP_VK_ALLOW_PHOTOS:-0}
+      VK_COMMUNITY_TOKEN:
+    volumes:
+      - reports:/data
+
+  api:
+    <<: *backend
+    command: ["python", "-m", "maykop_vk.public", "/data/worker.sqlite3", "${VK_GROUP_ID}", "--bind", "0.0.0.0"]
+    restart: unless-stopped
+    networks: [private]
+    volumes:
+      - reports:/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/api/reports', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+
+  web:
+    image: tochka-maykop-web:${MAYKOP_VERSION:-local}
+    build:
+      context: .
+      target: web
+    depends_on: [api]
+    networks: [default, private]
+    ports:
+      - "127.0.0.1:${MAYKOP_WEB_PORT:-8090}:8080"
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+
+networks:
+  private:
+    internal: true
+volumes:
+  reports:

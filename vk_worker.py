@@ -8,6 +8,7 @@ import time
 
 from maykop_vk.backend import Backend
 from maykop_vk.incoming import geo_from
+from maykop_vk.reports import Reports, moderator_ids
 from maykop_vk.photos import Photos
 from maykop_vk.transport import ConfigError, Temporary, Transport
 from maykop_vk.vk import API, VK, VKError
@@ -39,6 +40,10 @@ def main(argv=None):
     vk = VK(token, transport)
     pinned_group = int(fallback) if fallback else None
     try:
+        moderators = moderator_ids(os.environ.get("VK_MODERATOR_IDS", ""))
+        local = os.environ.get("MAYKOP_LOCAL") == "1"
+        if (local and not pinned_group) or (moderators and not local):
+            raise ConfigError("Для очереди нужны MAYKOP_LOCAL=1 и VK_GROUP_ID.")
         if args.check:
             vk.check_permissions()
             group = vk.group(pinned_group, ref)
@@ -46,15 +51,20 @@ def main(argv=None):
             vk.longpoll_server(group)
             logging.info("Ключ сообщества VK и Bots Long Poll прошли проверку для ID %s.", group)
             return 0
-        backend = Backend(transport, os.environ.get("MAYKOP_VK_BACKEND", "http://127.0.0.1:8080"),
-                          os.environ.get("MAYKOP_PUBLIC_ORIGIN", ""))
+        backend = None if local else Backend(
+            transport, os.environ.get("MAYKOP_VK_BACKEND", "http://127.0.0.1:8080"),
+            os.environ.get("MAYKOP_PUBLIC_ORIGIN", ""),
+        )
         path = os.environ.get("MAYKOP_VK_DB", "vk-worker.sqlite3")
         # A single process per database prevents competing cursors.
         import fcntl
         with open(path + ".lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             with sqlite3.connect(path) as db:
-                worker = Worker(db, vk, backend, Photos(transport, os.environ.get("MAYKOP_VK_ALLOW_PHOTOS") == "1"))
+                if local:
+                    backend = Reports(db, pinned_group)
+                photos = Photos(transport, os.environ.get("MAYKOP_VK_ALLOW_PHOTOS") == "1")
+                worker = Worker(db, vk, backend, photos, moderators)
                 group, state, ts, delay = None, None, None, 2
                 while True:
                     try:

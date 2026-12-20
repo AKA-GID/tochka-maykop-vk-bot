@@ -1,10 +1,42 @@
 :root {
-  font-family: system-ui, sans-serif;
-  color: #172f32;
-  background: #e6ece9;
+  font-family: 'Manrope Variable', system-ui, sans-serif;
+  --paper: #fffcf6;
+  --ink: #1c2226;
+  --muted: #656c72;
+  --action: #d94321;
+  --line: #eaeae7;
+  --shadow: 0 7px 25px #28322316, 0 2px 6px #20281b12;
+  --gutter: 22px;
+  --panel: clamp(352px, 27vw, 404px);
+  --pad: 22px;
+  --round: 28px;
+  --ease: 220ms cubic-bezier(.2,.8,.25,1);
+  --small: 13px;
+  --title: 21px;
+  color: var(--ink);
+  background: #f0efea;
 }
-
-* { box-sizing: border-box; }
-body { margin: 0; }
-button { font: inherit; cursor: pointer; }
-button:focus-visible { outline: 3px solid #d27d24; outline-offset: 3px; }
+.roads { --cat: #f5643c; --position: 2% 2% }
+.lighting { --cat: #ffbd23; --position: 52% 2% }
+.trash { --cat: #598bf4; --position: 99% 1% }
+.trees { --cat: #45ac65; --position: 2% 100% }
+.other { --cat: #a37aea; --position: 49% 100% }
+.all { --position: 99% 100% }
+.object {
+  pointer-events: none;
+  display: block;
+  width: var(--size, 36px);
+  height: var(--size, 36px);
+  background: url('./art/categories.webp') var(--position) / 300% 200% no-repeat;
+  flex: none;
+}
+* { box-sizing: border-box }
+body,h1,h2,p { margin: 0 }
+button,a { cursor: pointer; border: 0; color: inherit; background: none; font: inherit; text-decoration: none; padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 7px; -webkit-tap-highlight-color: transparent }
+button:disabled { opacity: .35; cursor: default }
+button:focus-visible, a:focus-visible { outline: 3px solid #2855c1; outline-offset: -2px }
+svg { flex: none }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; scroll-behavior: auto !important }
+}
