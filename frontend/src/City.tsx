@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
 import { DomEvent, divIcon, marker, latLngBounds, point, type Map } from 'leaflet'
 import { inCity } from './boundary'
 import { groupPoints, type Group } from './cluster'
-import { addBasemap, createCityMap, focusPoint, mobile, reduced, resetView } from './cityMap'
+import { addBasemap, createCityMap, focusPoint, mobile, resetView } from './cityMap'
 import { categories, labels, quantity, type Report } from './reports'
 
 type Props = {
   items: Report[]
-  panel: RefObject<HTMLElement | null>
   selected?: Report
   hovered?: number
   highlight: (id?: number) => void
@@ -36,11 +35,11 @@ function Ring({ items }: { items: Report[] }) {
   </>
 }
 
-function reveal(city: Map, location: [number, number], left: number, bottom: number) {
-  city.panInside(location, {
-    paddingTopLeft: [left + 60, mobile() ? 116 : 166],
-    paddingBottomRight: [90, bottom], duration: .24, animate: !reduced(),
-  })
+function reveal(city: Map, location: [number, number]) {
+  const offset = city.latLngToContainerPoint(location).subtract(city.getSize().divideBy(2))
+  if (Math.hypot(offset.x, offset.y) > city.getSize().x / 2 - 46) {
+    focusPoint(city, location, Math.max(city.getMinZoom() + 1, city.getZoom()))
+  }
 }
 
 type PinProps = {
@@ -49,12 +48,11 @@ type PinProps = {
   zoom: number
   chosen?: Report
   active: boolean
-  panel: Props['panel']
   onOpen: () => void
   highlight: Props['highlight']
 }
 
-function Pin({ city, group, zoom, chosen, active, panel, onOpen, highlight }: PinProps) {
+function Pin({ city, group, zoom, chosen, active, onOpen, highlight }: PinProps) {
   const clustered = group.items.length > 1
   const many = clustered && !chosen
   const item = chosen ?? group.items[0]
@@ -85,9 +83,7 @@ function Pin({ city, group, zoom, chosen, active, panel, onOpen, highlight }: Pi
     onFocus={e => {
       if (!e.currentTarget.matches(':focus-visible')) return
       const { lat, lng } = pin.getLatLng()
-      const rect = panel.current?.getBoundingClientRect()
-      reveal(city, [lat, lng], mobile() ? 0 : Math.max(0, rect?.right ?? 0),
-        mobile() ? (rect?.height ?? 0) + 52 : 50)
+      reveal(city, [lat, lng])
     }}
     onPointerEnter={e => { if (!many && e.pointerType === 'mouse') highlight(item.id) }}
     onPointerLeave={() => highlight()}
@@ -100,7 +96,7 @@ function Pin({ city, group, zoom, chosen, active, panel, onOpen, highlight }: Pi
   </button>, node)
 }
 
-export default function City({ items, panel, selected, hovered, highlight, onPick, onGroup, onClear }: Props) {
+export default function City({ items, selected, hovered, highlight, onPick, onGroup, onClear }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [city, setCity] = useState<Map>()
   const [zoom, setZoom] = useState(13)
@@ -108,26 +104,21 @@ export default function City({ items, panel, selected, hovered, highlight, onPic
   const [tileError, setTileError] = useState(false)
   const [viewport, setViewport] = useState<ReturnType<Map['getBounds']>>()
 
-  const panelWidth = useCallback(() => {
-    const element = panel.current
-    return mobile() || !element || element.closest('.wide') ? 0 : element.offsetLeft + element.offsetWidth
-  }, [panel])
-
   useEffect(() => {
-    const map = createCityMap(container.current!, panelWidth)
+    const map = createCityMap(container.current!)
     const controller = new AbortController()
     map.on('moveend', () => {
       setZoom(map.getZoom())
       setViewport(map.getBounds().pad(.15))
     })
-    resetView(map, panelWidth(), true)
+    resetView(map, true)
     setCity(map)
     void addBasemap(map, controller.signal, () => setLoaded(true), () => setTileError(true))
     return () => {
       controller.abort()
       map.remove()
     }
-  }, [panelWidth])
+  }, [])
 
   useEffect(() => {
     city?.on('click', onClear)
@@ -153,8 +144,8 @@ export default function City({ items, panel, selected, hovered, highlight, onPic
 
   useEffect(() => {
     if (!selected || !city) return
-    reveal(city, [selected.lat, selected.lon], panelWidth(), mobile() ? Math.min(360, city.getSize().y * .52) : 50)
-  }, [selected, city, panelWidth])
+    reveal(city, [selected.lat, selected.lon])
+  }, [selected, city])
 
   function openGroup(map: Map, group: Group<Report>) {
     const bounds = latLngBounds(group.items.map(r => [r.lat, r.lon]))
@@ -162,18 +153,18 @@ export default function City({ items, panel, selected, hovered, highlight, onPic
     // The local list always works, even for points no amount of zoom can separate.
     const target = coincident ? map.getZoom() : Math.min(map.getMaxZoom(), map.getZoom() + 2)
     if (mobile() || target !== map.getZoom()) {
-      focusPoint(map, bounds.getCenter(), target, panelWidth(), false, map.getSize().y * .25 - 30)
+      focusPoint(map, bounds.getCenter(), target)
     }
     onGroup(group.items)
   }
 
   return <section aria-label="Карта Майкопа">
-    <div ref={container} className="map"/>
+    <div className="atlas"><div ref={container} className="map"/></div>
     {city && groups.map(group => {
       const chosen = selected && group.items.includes(selected) ? selected : undefined
       if (!chosen && !viewport?.contains(city.unproject(point(group.x, group.y), zoom))) return null
       const active = !!chosen || (hovered !== undefined && group.items.some(item => item.id === hovered))
-      return <Pin key={group.items[0].id} {...{ group, city, zoom, panel, active, chosen, highlight }}
+      return <Pin key={group.items[0].id} {...{ group, city, zoom, active, chosen, highlight }}
         onOpen={() => {
           highlight()
           if (group.items.length === 1) onPick(group.items[0])
@@ -187,7 +178,7 @@ export default function City({ items, panel, selected, hovered, highlight, onPic
       </div>
       <button aria-label="Вернуться к центру Майкопа" title="В центр Майкопа" onClick={() => {
         onClear()
-        resetView(city, panelWidth())
+        resetView(city)
       }}><LocateFixed/></button>
     </div>}
     {!loaded && !tileError && <p className="loading-map" role="status">Загружаем карту…</p>}
