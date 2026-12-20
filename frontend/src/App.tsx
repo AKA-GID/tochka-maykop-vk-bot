@@ -167,7 +167,7 @@ export default function App() {
   return <main className={showList ? '' : 'wide'} onKeyDown={e => {
     if (e.key === 'Escape' && (list || selected || group)) dismiss()
   }}>
-    <City panel={panel} items={visible} {...{ selected, hovered, highlight }} onPick={pick} onGroup={openGroup} onClear={clear}/>
+    <City items={visible} {...{ selected, hovered, highlight }} onPick={pick} onGroup={openGroup} onClear={clear}/>
     <nav aria-label="Категории">
       {filters.map(category => {
         const active = category === filter

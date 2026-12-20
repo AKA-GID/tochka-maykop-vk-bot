@@ -1,98 +1,102 @@
-import { CRS, setOptions, latLng, latLngBounds, map, point, polyline, tileLayer, type GridLayer, type Map, type LatLngExpression, type TileEvent } from 'leaflet'
+import { CRS, latLng, latLngBounds, map, point, polyline, setOptions, tileLayer,
+  type GridLayer, type Map, type LatLngBounds, type LatLngExpression, type TileEvent } from 'leaflet'
 
-import { inCity, nearestEdge, ring } from './boundary'
+import { ring } from './boundary'
+import { MAYKOP, overviewZoom, radiusAtZoom, tileClip } from './overview'
 
-export const MAYKOP: [number, number] = [44.606, 40.1]
 const perimeter = ring.map(([lon, lat]) => latLng(lat, lon))
-const CITY_BOUNDS = latLngBounds(perimeter)
 export const mobile = () => window.matchMedia('(max-width: 760px)').matches
 export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-// Clip the tiles themselves, so the mask stays in place during animated zoom,
-// including while Leaflet displays the previous zoom level.
-function restrictTiles(layer: GridLayer) {
-  const shapes = new globalThis.Map<number, [number, number][]>()
-  setOptions(layer, { bounds: CITY_BOUNDS })
+// Clip in each tile's coordinate system so old and new levels stay aligned during zoom.
+function cityDisk(layer: GridLayer) {
+  const projection = CRS.EPSG3857
+  const center = projection.latLngToPoint(latLng(MAYKOP), 0)
+  const reach = point(radiusAtZoom(0), radiusAtZoom(0))
+  const bounds = latLngBounds(projection.pointToLatLng(center.subtract(reach), 0),
+    projection.pointToLatLng(center.add(reach), 0))
+  setOptions(layer, { bounds })
   layer.on('tileloadstart', ({ tile, coords }: TileEvent) => {
-    const { z, x, y } = coords
-    if (!shapes.has(z)) shapes.set(z, perimeter.map(p => {
-      const px = CRS.EPSG3857.latLngToPoint(p, z)
-      return [px.x, px.y]
-    }))
-    const path = shapes.get(z)!.map(([u, v]) => (u - 256 * x).toFixed(2) + 'px ' + (v - 256 * y).toFixed(2) + 'px')
-    tile.style.clipPath = 'polygon(' + path.join(',') + ')'
+    const origin = coords.scaleBy(layer.getTileSize())
+    tile.style.clipPath = tileClip(center.multiplyBy(2 ** coords.z), origin, radiusAtZoom(coords.z))
   })
   return layer
 }
 
-export function createCityMap(container: HTMLElement, panelWidth: () => number) {
+export function createCityMap(container: HTMLElement, area: HTMLElement) {
+  // The area measures the room between controls. The map always covers the entire screen.
+  const fitZoom = () => overviewZoom(.96 * Math.max(1, Math.min(area.clientWidth, area.clientHeight)))
   const city = map(container, {
     zoomControl: false, zoomAnimation: !reduced(), fadeAnimation: !reduced(),
-    maxBoundsViscosity: 1, minZoom: 11.5, maxZoom: 19,
-    bounceAtZoomLimits: false, zoomSnap: .25,
+    minZoom: fitZoom(), maxZoom: 19, bounceAtZoomLimits: false, zoomSnap: 0, trackResize: false,
   })
   city.attributionControl.setPrefix(false)
-  polyline(perimeter, { interactive: false, color: '#81978d', weight: 1.5, opacity: .8, smoothFactor: 0 }).addTo(city)
+  polyline(perimeter, { interactive: false, color: '#719084', weight: 1.5, opacity: .8, smoothFactor: 0 }).addTo(city)
 
-  function fitCity() {
-    // Limit zoom-out to an overview that fits between the controls.
-    const size = city.getSize().subtract([panelWidth() + 42, mobile() ? 292 : 150])
-    const span = city.project(CITY_BOUNDS.getSouthEast(), 0).subtract(city.project(CITY_BOUNDS.getNorthWest(), 0))
-    const scale = Math.max(1, Math.min(size.x / span.x, size.y / span.y))
-    city.setMinZoom(Math.max(11.5, Math.floor(4 * city.getScaleZoom(scale, 0)) / 4))
+  function areaCenter() {
+    return point(area.offsetLeft + area.clientWidth / 2, area.offsetTop + area.clientHeight / 2)
   }
-  fitCity()
-  city.on('resize', fitCity)
 
-  function updateLimits() {
-    // Only the space occupied by controls can extend past the bounding box.
-    const nw = city.project(CITY_BOUNDS.getNorthWest()).subtract([panelWidth() + 65, 165])
-    const se = city.project(CITY_BOUNDS.getSouthEast()).add([90, mobile() ? 365 : 60])
-    city.setMaxBounds(latLngBounds(city.unproject(nw), city.unproject(se)))
+  function offset() {
+    return areaCenter().subtract(city.getSize().divideBy(2))
   }
-  city.on('zoomend resize', updateLimits)
-  let limiting = false
-  city.on('moveend', () => {
-    if (limiting) return
-    // Check the center of the usable map, accounting for the desktop sidebar.
-    const offset = point(panelWidth() / 2, mobile() ? -96 : 0)
-    const { lat, lng } = city.containerPointToLatLng(city.getSize().divideBy(2).add(offset))
-    if (inCity(lat, lng)) return
-    limiting = true
-    city.panTo(city.unproject(city.project(nearestEdge(lat, lng)).subtract(offset)), { animate: false })
-    limiting = false
+
+  function zoomBy(step: number) {
+    const zoom = Math.max(city.getMinZoom(), Math.min(city.getMaxZoom(), city.getZoom() + step))
+    city.setZoomAround(areaCenter(), zoom, { animate: !reduced() })
+  }
+
+  function reset(instant = false) {
+    const zoom = city.getMinZoom()
+    const target = city.project(MAYKOP, zoom).subtract(offset())
+    city.setView(city.unproject(target, zoom), zoom, { animate: !instant && !reduced(), duration: .24 })
+  }
+
+  function focusGroup(bounds: LatLngBounds, maxZoom: number) {
+    const height = city.getSize().y
+    // Keep the entire group above the expanded "nearby" sheet on phones.
+    const sheet = mobile() ? Math.min(height * (height <= 640 ? .47 : .52), 470) : 0
+    city.fitBounds(bounds, {
+      maxZoom, animate: !reduced(), duration: .24,
+      paddingTopLeft: [area.offsetLeft + 36, Math.min(120, height * .27)],
+      paddingBottomRight: [90, sheet + 56],
+    })
+  }
+
+  function reveal(location: LatLngExpression) {
+    const size = city.getSize()
+    const bottom = mobile() ? Math.min(330, size.y * .55) : 50
+    city.panInside(location, {
+      paddingTopLeft: [area.offsetLeft + 44, mobile() ? 116 : 156],
+      paddingBottomRight: [90, bottom], duration: .24, animate: !reduced(),
+    })
+  }
+
+  let previousOffset = offset()
+  const observer = new ResizeObserver(() => {
+    const overview = city.getZoom() <= city.getMinZoom() + .001
+    city.invalidateSize({ pan: true, animate: false })
+    city.setMinZoom(fitZoom())
+    const nextOffset = offset()
+    if (overview) reset(true)
+    else if (!previousOffset.equals(nextOffset)) city.panBy(previousOffset.subtract(nextOffset), { animate: false })
+    previousOffset = nextOffset
   })
+  observer.observe(container)
+  observer.observe(area)
+  city.on('unload', () => observer.disconnect())
 
-  // A drag starting on the mask can still generate a click on release in the city.
-  let startedOutside = false
-  function blockOutside(event: Event) {
-    if ((event.target as Element).closest('button, a')) return
-    const pointer = typeof TouchEvent !== 'undefined' && event instanceof TouchEvent ? event.touches[0] : event as MouseEvent
-    if (!pointer) return
-    const { lat, lng } = city.mouseEventToLatLng(pointer as MouseEvent)
-    const outside = !inCity(lat, lng)
-    if (event.type === 'mousedown' || event.type === 'touchstart') startedOutside = outside
-    if (outside || (event.type === 'click' && startedOutside)) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
+  // Only constrain the center. The edge of the disk can move freely across the viewport.
+  city.on('moveend', () => {
+    const origin = city.project(MAYKOP).subtract(offset())
+    const delta = city.project(city.getCenter()).subtract(origin)
+    const distance = Math.hypot(delta.x, delta.y)
+    const radius = radiusAtZoom(city.getZoom())
+    if (distance > radius + 1) {
+      city.panTo(city.unproject(origin.add(delta.multiplyBy(radius / distance))), { animate: false })
     }
-  }
-  for (const type of ['mousedown', 'click', 'dblclick', 'touchstart', 'wheel']) {
-    container.addEventListener(type, blockOutside, { capture: true, passive: false })
-    city.on('unload', () => container.removeEventListener(type, blockOutside, true))
-  }
-  return city
-}
-
-// Keep the point in the unobstructed part of the map, including after zoom.
-export function focusPoint(city: Map, point: LatLngExpression, zoom: number, panel: number, instant = false, lift = 48) {
-  const target = city.project(point, zoom).subtract([panel / 2, mobile() ? -lift : 0])
-  city.setView(city.unproject(target, zoom), zoom, { animate: !instant && !reduced(), duration: .24 })
-}
-
-export function resetView(city: Map, panel: number, instant = false) {
-  const zoom = Math.max(city.getMinZoom(), mobile() ? 13 : 12.75)
-  focusPoint(city, MAYKOP, zoom, panel, instant)
+  })
+  return { city, focusGroup, reset, reveal, zoomBy }
 }
 
 export async function addBasemap(city: Map, signal: AbortSignal, ready: () => void, failed: () => void) {
@@ -102,7 +106,7 @@ export async function addBasemap(city: Map, signal: AbortSignal, ready: () => vo
     if (signal.aborted || fallback) return
     fallback = true
     vector?.remove()
-    restrictTiles(tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    cityDisk(tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, noWrap: true, className: 'raster',
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     })).once('load', ready).on('tileerror', failed).addTo(city)
@@ -115,7 +119,7 @@ export async function addBasemap(city: Map, signal: AbortSignal, ready: () => vo
     const url = (await response.json()).tiles?.[0]
     if (!response.ok || !url?.startsWith('https://tiles.openfreemap.org/planet/')) throw new Error()
     if (!signal.aborted) {
-      vector = restrictTiles(style.cityTiles(url, showRaster))
+      vector = cityDisk(style.cityTiles(url, showRaster))
       vector.once('load', ready).addTo(city)
     }
   } catch {

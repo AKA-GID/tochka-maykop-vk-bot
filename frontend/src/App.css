@@ -1,5 +1,6 @@
 main { height: 100dvh; position: relative; overflow: hidden; isolation: isolate }
-section,.map { position: absolute; inset: 0; z-index: 0; background: #f0efea; font: inherit }
+section { position: absolute; inset: 0; z-index: 0; background: #f0efea; font: inherit }
+.map .leaflet-tile-pane { filter: drop-shadow(0 6px 16px #2b483c1c) }
 .map .raster { filter: saturate(.35) brightness(1.04) }
 .map .leaflet-control-attribution { font-size: 10px; padding: 2px 8px; border-radius: 8px 0 0 }
 .map .leaflet-control-attribution a { display: inline; color: #4a5655 }
@@ -77,8 +78,9 @@ article.selected button > svg { transform: rotate(90deg) }
 .place svg { align-self: flex-start; margin-top: 2px; color: var(--muted) }
 nav .winter svg { width: var(--size); height: var(--size); padding: 3px; stroke-width: 2.4; color: #2681b8 }
 nav .winter[aria-pressed=true] svg { color: #a4dfff }
-.map { background: #e3e8e4 }
-.map .leaflet-tile { clip-path: inset(100%) }
+.map { position: absolute; inset: 0; z-index: 0; background: #e3e8e4; font: inherit }
+.overview-area { position: absolute; inset: 84px 0 20px calc(var(--panel) + var(--gutter)); pointer-events: none }
+.wide .overview-area { left: 0 }
 strong { font-size: 16.5px; line-height: 1.24; font-weight: 790; letter-spacing: -.026em; overflow-wrap: anywhere }
 .meta, .directions, .extra { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--small); font-weight: 600 }
 .meta span { margin: 0 1px }
@@ -121,6 +123,7 @@ footer { border-top: 1px solid var(--line); padding: 17px 18px; background: whit
     width: auto; max-width: 490px; justify-content: space-between; border-radius: 20px }
   nav button { flex: 1; flex-direction: column; font-size: clamp(10px,2.7vw,12px); letter-spacing: -.035em; gap: 0;
     height: 59px; padding: 0 4px 3px; --size: 34px; border-radius: 15px }
+  .overview-area { inset: 86px 0 190px }
   .controls { top: 40%; gap: 8px }
   .controls div,.controls > button { border-radius: 16px }
   .controls button { height: 44px; width: 44px }
