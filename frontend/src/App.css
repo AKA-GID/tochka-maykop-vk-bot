@@ -1,7 +1,6 @@
 main { height: 100dvh; position: relative; overflow: hidden; isolation: isolate }
 section { position: absolute; inset: 0; z-index: 0; background: #f0efea; font: inherit }
 .map .leaflet-tile-pane { filter: drop-shadow(0 6px 16px #2b483c1c) }
-.map .raster { filter: saturate(.35) brightness(1.04) }
 .map .leaflet-control-attribution { font-size: 10px; padding: 2px 8px; border-radius: 8px 0 0 }
 .map .leaflet-control-attribution a { display: inline; color: #4a5655 }
 .warning { position: absolute; top: 98px; right: 15px; background: white; padding: 8px; border-radius: 8px; font-size: var(--small) }
@@ -197,4 +196,59 @@ footer { border-top: 1px solid var(--line); padding: 17px 18px; background: whit
   .extra,.directions { font-size: 12px }
   .heading { gap: 5px }
   .heading h2 { font-size: 17px }
+}
+
+.warning { display: flex; align-items: center; gap: 8px; max-width: min(275px, 75vw); box-shadow: var(--shadow) }
+.warning button { color: #b33618; font-weight: 750; padding: 6px }
+.controls .house { color: var(--action) }
+.issue { touch-action: pan-y; user-select: none }
+@media(max-width:760px) {
+  main:has(aside.detail) .controls { top: max(94px, calc(26dvh - 56px)); transform: none }
+}
+@media(max-width:760px) and (max-height:640px) {
+  main:has(aside.detail) .controls > button:not(.house) { display: none }
+}
+@media(max-width:760px) and (max-height:480px) {
+  main:has(aside.detail) .controls div { display: none }
+}
+
+/* One beat per selection. Keep the marker anchor and touch target still. */
+@media(prefers-reduced-motion:no-preference) {
+  .roads { --gesture: hop }
+  .lighting { --gesture: glow }
+  .trash { --gesture: shake }
+  .trees { --gesture: sway }
+  .other { --gesture: pop }
+  .all { --gesture: unfold }
+  :is(nav [aria-pressed=true], .pin.chosen, article.selected, .issue) .object {
+    animation: var(--gesture) var(--beat);
+    transform-origin: 50% 80%;
+  }
+  nav .winter[aria-pressed=true] svg { animation: snow var(--beat) }
+  .pin.chosen .badge::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--cat); opacity: 0; animation: ripple var(--beat) }
+  .cluster svg { animation: ring var(--beat) }
+  .cluster b,.neighbors,.controls .house,.issue .meta svg { animation: pop var(--beat) }
+  :is(.controls,.pager) button svg, nav button { transition: scale var(--ease), color var(--ease) }
+  :is(.controls,.pager) button:enabled:active svg, nav button:active { scale: .86 }
+  @keyframes hop {
+    18% { scale: 1.12 .86 }
+    48% { translate: 0 -18%; rotate: -10deg }
+    78% { scale: 1.06 .94; rotate: 4deg }
+  }
+  @keyframes glow {
+    35% { scale: 1.18; rotate: 9deg; filter: drop-shadow(0 0 6px #ffbd23) brightness(1.25) }
+    68% { rotate: -6deg; filter: drop-shadow(0 0 3px #ffbd23) }
+  }
+  @keyframes shake {
+    25% { translate: -5% 0; rotate: -13deg }
+    52% { translate: 5% 0; rotate: 12deg }
+    78% { rotate: -5deg }
+  }
+  @keyframes sway { 30% { rotate: 16deg } 65% { rotate: -10deg } 85% { rotate: 4deg } }
+  @keyframes pop { from { scale: .65 } 55% { scale: 1.15 } 80% { scale: .96 } }
+  @keyframes unfold { from { scale: .45 1; rotate: -14deg } 60% { scale: 1.15 1.05 } }
+  @keyframes snow { from { rotate: -100deg } 55% { scale: 1.25 } }
+  @keyframes ripple { from { opacity: .8; scale: .9 } to { opacity: 0; scale: 1.95 } }
+  @keyframes ring { from { rotate: -75deg; scale: .68 } 64% { rotate: 6deg; scale: 1.04 } }
 }
