@@ -4,7 +4,7 @@ import { LocateFixed, Minus, Plus } from 'lucide-react'
 import { DomEvent, divIcon, marker, latLngBounds, point, type Map } from 'leaflet'
 import { inCity } from './boundary'
 import { groupPoints, type Group } from './cluster'
-import { addBasemap, createCityMap, focusPoint, mobile, resetView } from './cityMap'
+import { addBasemap, createCityMap, mobile } from './cityMap'
 import { categories, labels, quantity, type Report } from './reports'
 
 type Props = {
@@ -35,15 +35,10 @@ function Ring({ items }: { items: Report[] }) {
   </>
 }
 
-function reveal(city: Map, location: [number, number]) {
-  const offset = city.latLngToContainerPoint(location).subtract(city.getSize().divideBy(2))
-  if (Math.hypot(offset.x, offset.y) > city.getSize().x / 2 - 46) {
-    focusPoint(city, location, Math.max(city.getMinZoom() + 1, city.getZoom()))
-  }
-}
+type CityView = ReturnType<typeof createCityMap>
 
 type PinProps = {
-  city: Map
+  view: CityView
   group: Group<Report>
   zoom: number
   chosen?: Report
@@ -52,7 +47,8 @@ type PinProps = {
   highlight: Props['highlight']
 }
 
-function Pin({ city, group, zoom, chosen, active, onOpen, highlight }: PinProps) {
+function Pin({ view, group, zoom, chosen, active, onOpen, highlight }: PinProps) {
+  const { city } = view
   const clustered = group.items.length > 1
   const many = clustered && !chosen
   const item = chosen ?? group.items[0]
@@ -83,7 +79,7 @@ function Pin({ city, group, zoom, chosen, active, onOpen, highlight }: PinProps)
     onFocus={e => {
       if (!e.currentTarget.matches(':focus-visible')) return
       const { lat, lng } = pin.getLatLng()
-      reveal(city, [lat, lng])
+      view.reveal([lat, lng])
     }}
     onPointerEnter={e => { if (!many && e.pointerType === 'mouse') highlight(item.id) }}
     onPointerLeave={() => highlight()}
@@ -98,21 +94,24 @@ function Pin({ city, group, zoom, chosen, active, onOpen, highlight }: PinProps)
 
 export default function City({ items, selected, hovered, highlight, onPick, onGroup, onClear }: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const [city, setCity] = useState<Map>()
+  const area = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<CityView>()
+  const city = view?.city
   const [zoom, setZoom] = useState(13)
   const [loaded, setLoaded] = useState(false)
   const [tileError, setTileError] = useState(false)
   const [viewport, setViewport] = useState<ReturnType<Map['getBounds']>>()
 
   useEffect(() => {
-    const map = createCityMap(container.current!)
+    const next = createCityMap(container.current!, area.current!)
+    const map = next.city
     const controller = new AbortController()
     map.on('moveend', () => {
       setZoom(map.getZoom())
       setViewport(map.getBounds().pad(.15))
     })
-    resetView(map, true)
-    setCity(map)
+    next.reset(true)
+    setView(next)
     void addBasemap(map, controller.signal, () => setLoaded(true), () => setTileError(true))
     return () => {
       controller.abort()
@@ -143,42 +142,44 @@ export default function City({ items, selected, hovered, highlight, onPick, onGr
   }, [city, zoom, items])
 
   useEffect(() => {
-    if (!selected || !city) return
-    reveal(city, [selected.lat, selected.lon])
-  }, [selected, city])
+    if (selected) view?.reveal([selected.lat, selected.lon])
+  }, [selected, view])
 
-  function openGroup(map: Map, group: Group<Report>) {
+  function openGroup(group: Group<Report>) {
+    if (!view) return
+    const map = view.city
     const bounds = latLngBounds(group.items.map(r => [r.lat, r.lon]))
     const coincident = bounds.getNorthEast().equals(bounds.getSouthWest())
     // The local list always works, even for points no amount of zoom can separate.
     const target = coincident ? map.getZoom() : Math.min(map.getMaxZoom(), map.getZoom() + 2)
     if (mobile() || target !== map.getZoom()) {
-      focusPoint(map, bounds.getCenter(), target)
+      view.focusGroup(bounds, target)
     }
     onGroup(group.items)
   }
 
   return <section aria-label="Карта Майкопа">
-    <div className="atlas"><div ref={container} className="map"/></div>
-    {city && groups.map(group => {
+    <div ref={container} className="map"/>
+    <div ref={area} className="overview-area" aria-hidden="true"/>
+    {view && groups.map(group => {
       const chosen = selected && group.items.includes(selected) ? selected : undefined
-      if (!chosen && !viewport?.contains(city.unproject(point(group.x, group.y), zoom))) return null
+      if (!chosen && !viewport?.contains(view.city.unproject(point(group.x, group.y), zoom))) return null
       const active = !!chosen || (hovered !== undefined && group.items.some(item => item.id === hovered))
-      return <Pin key={group.items[0].id} {...{ group, city, zoom, active, chosen, highlight }}
+      return <Pin key={group.items[0].id} {...{ group, view, zoom, active, chosen, highlight }}
         onOpen={() => {
           highlight()
           if (group.items.length === 1) onPick(group.items[0])
-          else openGroup(city, group)
+          else openGroup(group)
         }}/>
     })}
-    {city && <div className="controls">
+    {view && <div className="controls">
       <div>
-        <button aria-label="Приблизить" disabled={zoom >= city.getMaxZoom()} onClick={() => city.zoomIn()}><Plus/></button>
-        <button aria-label="Отдалить" disabled={zoom <= city.getMinZoom()} onClick={() => city.zoomOut()}><Minus/></button>
+        <button aria-label="Приблизить" disabled={zoom >= view.city.getMaxZoom()} onClick={() => view.zoomBy(1)}><Plus/></button>
+        <button aria-label="Отдалить" disabled={zoom <= view.city.getMinZoom()} onClick={() => view.zoomBy(-1)}><Minus/></button>
       </div>
       <button aria-label="Вернуться к центру Майкопа" title="В центр Майкопа" onClick={() => {
         onClear()
-        resetView(city)
+        view.reset()
       }}><LocateFixed/></button>
     </div>}
     {!loaded && !tileError && <p className="loading-map" role="status">Загружаем карту…</p>}
