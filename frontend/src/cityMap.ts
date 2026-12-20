@@ -1,4 +1,4 @@
-import { CRS, latLng, latLngBounds, map, point, polyline, setOptions, tileLayer,
+import { CRS, latLng, latLngBounds, map, point, polyline, setOptions,
   type GridLayer, type Map, type LatLngBounds, type LatLngExpression, type TileEvent } from 'leaflet'
 
 import { ring } from './boundary'
@@ -63,6 +63,14 @@ export function createCityMap(container: HTMLElement, area: HTMLElement) {
     })
   }
 
+  function focusReport(location: LatLngExpression) {
+    const zoom = Math.max(18, city.getZoom())
+    const center = areaCenter()
+    if (mobile()) center.y = (area.offsetTop + city.getSize().y - Math.min(316, city.getSize().y * .55 + 20)) / 2
+    const target = city.project(location, zoom).subtract(center.subtract(city.getSize().divideBy(2)))
+    city.flyTo(city.unproject(target, zoom), zoom, { animate: !reduced(), duration: .32 })
+  }
+
   function reveal(location: LatLngExpression) {
     const size = city.getSize()
     const bottom = mobile() ? Math.min(330, size.y * .55) : 50
@@ -96,33 +104,21 @@ export function createCityMap(container: HTMLElement, area: HTMLElement) {
       city.panTo(city.unproject(origin.add(delta.multiplyBy(radius / distance))), { animate: false })
     }
   })
-  return { city, focusGroup, reset, reveal, zoomBy }
+  return { city, focusGroup, focusReport, reset, reveal, zoomBy }
 }
 
 export async function addBasemap(city: Map, signal: AbortSignal, ready: () => void, failed: () => void) {
-  let vector: GridLayer | undefined
-  let fallback = false
-  function showRaster() {
-    if (signal.aborted || fallback) return
-    fallback = true
-    vector?.remove()
-    cityDisk(tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, noWrap: true, className: 'raster',
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    })).once('load', ready).on('tileerror', failed).addTo(city)
-  }
+  // Raster tiles embed commercial POIs and cannot respect our label rules.
+  // Keep the loaded vector tiles visible on failure. Retry only the basemap.
   try {
-    const [response, style] = await Promise.all([
-      fetch('https://tiles.openfreemap.org/planet', { signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]) }),
-      import('./basemap'),
-    ])
-    const url = (await response.json()).tiles?.[0]
-    if (!response.ok || !url?.startsWith('https://tiles.openfreemap.org/planet/')) throw new Error()
-    if (!signal.aborted) {
-      vector = cityDisk(style.cityTiles(url, showRaster))
-      vector.once('load', ready).addTo(city)
-    }
+    const { cityTiles } = await import('./basemap')
+    if (signal.aborted) return
+    const layer = cityDisk(cityTiles('https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf', () => {
+      if (!signal.aborted) failed()
+    }))
+    signal.addEventListener('abort', () => layer.remove(), { once: true })
+    layer.once('load', ready).addTo(city)
   } catch {
-    showRaster()
+    if (!signal.aborted) failed()
   }
 }

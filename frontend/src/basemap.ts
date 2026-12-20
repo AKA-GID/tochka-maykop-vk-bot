@@ -1,7 +1,8 @@
 // OpenMapTiles features are painted locally, keeping the city quiet behind reports.
-import { CenteredTextSymbolizer, LineLabelPlacement, LineLabelSymbolizer, LineSymbolizer,
+import { CenteredTextSymbolizer, OffsetTextSymbolizer, Padding, LineLabelPlacement, LineLabelSymbolizer, LineSymbolizer,
   PolygonSymbolizer, leafletLayer, linear, type Filter, type View, type LabelRule, type PaintRule } from 'protomaps-leaflet'
 import { CRS, latLng, type GridLayer } from 'leaflet'
+import { civicLabel, numberLabels } from './mapLabels'
 import { labelFits, MAYKOP, radiusAtZoom } from './overview'
 
 const is = (...types: string[]): Filter => (_, f) => types.includes(String(f.props.class))
@@ -35,6 +36,8 @@ const paintRules: PaintRule[] = [
 
 const text = { labelProps: ['name:ru', 'name'], stroke: '#ffffff', width: 2 }
 const along = { ...text, font: '500 12px Arial, sans-serif', fill: '#777875', position: LineLabelPlacement.Center }
+const houseNumber = new CenteredTextSymbolizer({ font: '600 11px Arial, sans-serif',
+  labelProps: ['housenumber'], fill: '#525c61', stroke: '#fffefa', width: 1.6 })
 const labelRules: LabelRule[] = [
   { dataLayer: 'place', filter: is('city'), minzoom: 12, maxzoom: 14, symbolizer:
     new CenteredTextSymbolizer({ ...text, font: 'bold 23px Arial, sans-serif', fill: '#485052', width: 3 }) },
@@ -47,10 +50,11 @@ const labelRules: LabelRule[] = [
     symbolizer: new LineLabelSymbolizer({ ...along, repeatDistance: 350 }) },
   { dataLayer: 'transportation_name', minzoom: 14, filter: street,
     symbolizer: new LineLabelSymbolizer({ ...along, font: '11px Arial, sans-serif' }) },
-  { dataLayer: 'poi', minzoom: 16,
-    symbolizer: new CenteredTextSymbolizer({ ...text, font: '12px Arial, sans-serif', fill: '#646963' }) },
-  { dataLayer: 'housenumber', minzoom: 17,
-    symbolizer: new CenteredTextSymbolizer({ font: '11px Arial, sans-serif', labelProps: ['housenumber'], fill: '#787975' }) },
+  { dataLayer: 'housenumber', minzoom: 16, maxzoom: 16, symbolizer: new Padding(6, houseNumber) },
+  { dataLayer: 'housenumber', minzoom: 17, symbolizer: new Padding(1, houseNumber) },
+  { dataLayer: 'poi', minzoom: 16, filter: (_, feature) => civicLabel(feature.props),
+    symbolizer: new OffsetTextSymbolizer({ ...text, font: '600 12px Arial, sans-serif',
+      fill: '#45647e', offsetY: 15, offsetX: 18 }) },
 ]
 
 // Reject a label as a whole before collision detection. Clipping the tile
@@ -58,7 +62,9 @@ const labelRules: LabelRule[] = [
 function insideDisk(rule: LabelRule): LabelRule {
   return { ...rule, symbolizer: {
     place(layout, geom, feature) {
-      const labels = rule.symbolizer.place(layout, geom, feature)
+      const labels = rule.dataLayer === 'housenumber'
+        ? numberLabels(geom, point => rule.symbolizer.place(layout, [[point]], feature))
+        : rule.symbolizer.place(layout, geom, feature)
       if (!labels?.length) return
       const center = CRS.EPSG3857.latLngToPoint(latLng(MAYKOP), layout.zoom)
       const radius = radiusAtZoom(layout.zoom)

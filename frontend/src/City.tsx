@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { LocateFixed, Minus, Plus } from 'lucide-react'
+import { House, LocateFixed, Minus, Plus } from 'lucide-react'
 import { DomEvent, divIcon, marker, latLngBounds, point, type Map } from 'leaflet'
 import { inCity } from './boundary'
 import { groupPoints, type Group } from './cluster'
@@ -84,7 +84,7 @@ function Pin({ view, group, zoom, chosen, active, onOpen, highlight }: PinProps)
     onPointerEnter={e => { if (!many && e.pointerType === 'mouse') highlight(item.id) }}
     onPointerLeave={() => highlight()}
     onClick={e => { e.stopPropagation(); onOpen() }}>
-    <span className="badge" key={many ? group.items.length : item.category}>
+    <span className="badge" key={many ? 'group-' + group.items.length : item.id}>
       {many ? <Ring items={group.items}/> : <i className="object"/>}
       {chosen && clustered && <span className="neighbors">+{group.items.length - 1}</span>}
     </span>
@@ -100,24 +100,27 @@ export default function City({ items, selected, hovered, highlight, onPick, onGr
   const [zoom, setZoom] = useState(13)
   const [loaded, setLoaded] = useState(false)
   const [tileError, setTileError] = useState(false)
+  const [attempt, retry] = useState(0)
   const [viewport, setViewport] = useState<ReturnType<Map['getBounds']>>()
 
   useEffect(() => {
     const next = createCityMap(container.current!, area.current!)
     const map = next.city
-    const controller = new AbortController()
     map.on('moveend', () => {
       setZoom(map.getZoom())
       setViewport(map.getBounds().pad(.15))
     })
     next.reset(true)
     setView(next)
-    void addBasemap(map, controller.signal, () => setLoaded(true), () => setTileError(true))
-    return () => {
-      controller.abort()
-      map.remove()
-    }
+    return () => { map.remove() }
   }, [])
+
+  useEffect(() => {
+    if (!city) return
+    const controller = new AbortController()
+    void addBasemap(city, controller.signal, () => setLoaded(true), () => setTileError(true))
+    return () => controller.abort()
+  }, [city, attempt])
 
   useEffect(() => {
     city?.on('click', onClear)
@@ -181,8 +184,12 @@ export default function City({ items, selected, hovered, highlight, onPick, onGr
         onClear()
         view.reset()
       }}><LocateFixed/></button>
+      {selected && <button className="house" aria-label="Приблизить к домам" title="Приблизить к домам"
+        onClick={() => view.focusReport([selected.lat, selected.lon])}><House/></button>}
     </div>}
     {!loaded && !tileError && <p className="loading-map" role="status">Загружаем карту…</p>}
-    {tileError && <p className="warning">Не удалось загрузить часть карты</p>}
+    {tileError && <div className="warning" role="status">Карта загружена не полностью
+      <button onClick={() => { setLoaded(false); setTileError(false); retry(n => n + 1) }}>Повторить</button>
+    </div>}
   </section>
 }
